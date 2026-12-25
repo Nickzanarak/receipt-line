@@ -4,7 +4,13 @@ import { describe, expect, test, vi } from "vitest";
 import { costUsd } from "@/bill/pricing";
 import { readBill } from "@/bill/read-bill";
 import { createBillReader } from "@/bill/readers";
-import { BillReadError, type BillReader, type RawBill, type Usage } from "@/bill/types";
+import {
+  BillReadError,
+  type BillReader,
+  type RawBill,
+  type ReadErrorCode,
+  type Usage,
+} from "@/bill/types";
 import { ctx, sampleRaw, scriptedFetch } from "../../tests/helpers/bill-reader";
 
 const usage: Usage = { model: "gpt-6-luna", inputTokens: 1000, outputTokens: 200, ms: 5 };
@@ -85,6 +91,18 @@ describe("when the AI fails", () => {
       usage,
       detail: "gpt-6-luna: api (HTTP 500)",
     });
+  });
+
+  test.each<[ReadErrorCode, string]>([
+    ["timeout", "ai_unavailable"],
+    ["api", "ai_unavailable"],
+    ["refusal", "ai_could_not_read"],
+    ["schema", "ai_could_not_read"],
+    ["truncated", "ai_could_not_read"],
+    ["rejected", "ai_could_not_read"],
+  ])("%s is %s, so that only an outage is tried again", async (code, reason) => {
+    const reader = fails(new BillReadError("gpt-6-luna", code, usage));
+    expect(await readBill(await jpeg(), ctx, reader)).toMatchObject({ ok: false, reason });
   });
 
   test("a PDF the chosen AI cannot take is an unsupported file, not an outage", async () => {

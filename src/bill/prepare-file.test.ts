@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { deflateSync } from "node:zlib";
 import { PDFDocument } from "pdf-lib";
 import sharp from "sharp";
 import { describe, expect, test, vi } from "vitest";
@@ -133,6 +134,53 @@ describe("PDF", () => {
     "rejects a password-protected PDF (%s)",
     async (name) => expect(await rejection(await fixture(name))).toBe("pdf_encrypted"),
   );
+});
+
+describe("small files that unpack into something huge", () => {
+  /** A PDF whose only page hides in a compressed list of objects. */
+  function packedPdf({ filler = 0, type = "/ObjStm", filter = "/FlateDecode", size = 5 }) {
+    const objects = ["<</Type/Catalog/Pages 2 0 R>>", "<</Type/Pages/Kids[3 0 R]/Count 1>>", "<</Type/Page/Parent 2 0 R>>"];
+    let offset = 0;
+    const index = objects.map((text, i) => {
+      const entry = `${i + 1} ${offset}`;
+      offset += text.length + 1;
+      return entry;
+    });
+    const head = `${index.join(" ")} `;
+    let packed = deflateSync(Buffer.from(`${head}${objects.join(" ")} ${"1 ".repeat(filler)}`));
+    if (filter.startsWith("[")) packed = deflateSync(packed);
+    const xref = deflateSync(Buffer.alloc(20));
+    return Buffer.concat([
+      Buffer.from(`%PDF-1.5\n4 0 obj\n<</Type${type}/N 3/First ${head.length}/Filter${filter}/Length ${packed.length}>>\nstream\n`),
+      packed,
+      Buffer.from(`\nendstream\nendobj\n5 0 obj\n<</Type/XRef/Size ${size}/W[1 2 1]/Root 1 0 R/Filter/FlateDecode/Length ${xref.length}>>\nstream\n`),
+      xref,
+      Buffer.from("\nendstream\nendobj\nstartxref\n0\n%%EOF"),
+    ]);
+  }
+
+  test("an ordinary compressed PDF is fine", async () => {
+    expect(await prepareFile(packedPdf({}))).toMatchObject({ kind: "pdf", pages: 1 });
+  });
+
+  test.each([
+    ["one big list", { filler: 4_000_000 }],
+    ["a name written in code", { filler: 4_000_000, type: "/Obj#53tm" }],
+    ["compressed twice", { filler: 4_000_000, filter: "[/FlateDecode/FlateDecode]" }],
+    ["a table of a billion objects", { size: 1_000_000_000 }],
+  ])("a PDF with %s is refused before it is unpacked", async (_name, change) => {
+    const bytes = packedPdf(change);
+    expect(bytes.length).toBeLessThan(100_000);
+    const before = Date.now();
+    expect(await rejection(bytes)).toBe("unreadable_file");
+    expect(Date.now() - before).toBeLessThan(1000);
+  });
+
+  test("a picture of more than 80 megapixels is too large", async () => {
+    const png = (width: number, height: number) =>
+      sharp({ create: { width, height, channels: 3, background: RED } }).png().toBuffer();
+    expect(await rejection(await png(10_000, 8_001))).toBe("too_large");
+  });
 });
 
 describe("rejections", () => {

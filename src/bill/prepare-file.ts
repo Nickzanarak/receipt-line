@@ -1,9 +1,12 @@
 import convertHeic from "heic-convert";
 import { PDFDocument } from "pdf-lib";
 import sharp from "sharp";
+import { wasRefused } from "@/bill/pdf-limits";
 
 const MAX_BYTES = 10 * 1024 * 1024;
 const MAX_PDF_PAGES = 5;
+/** Room for a 64-megapixel phone. A small file can claim far more and fill the memory. */
+const MAX_PIXELS = 80_000_000;
 /** Longest edge the vision model reads; anything larger is wasted upload. */
 const MAX_EDGE_PX = 2576;
 const JPEG_QUALITY = 85;
@@ -72,6 +75,11 @@ function sniffType(bytes: Uint8Array): "image" | "heic" | "pdf" | null {
 }
 
 async function prepareImage(bytes: Uint8Array): Promise<PreparedFile> {
+  const { width, height } = await orUnreadable(() =>
+    sharp(bytes, { limitInputPixels: false }).metadata(),
+  );
+  if (width * height > MAX_PIXELS) throw new FileRejected("too_large");
+
   // "error" still refuses truncated files but allows the harmless warnings
   // some phone cameras cause.
   const { data, info } = await orUnreadable(() =>
@@ -101,6 +109,7 @@ async function preparePdf(bytes: Uint8Array): Promise<PreparedFile> {
     PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true }),
   );
   if (doc.isEncrypted) throw new FileRejected("pdf_encrypted");
+  if (wasRefused(doc.context)) throw new FileRejected("unreadable_file");
 
   const pages = await orUnreadable(async () => doc.getPageCount());
   if (pages === 0) throw new FileRejected("unreadable_file");

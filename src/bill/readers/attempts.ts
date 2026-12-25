@@ -9,6 +9,9 @@ import {
 /** Room for the answer plus any thinking the model does first. */
 export const MAX_OUTPUT_TOKENS = 16_000;
 
+/** Answers that mean: this file or request will never work. */
+const REFUSED_REQUEST = [400, 413, 422];
+
 /** One provider answer, reduced to what every provider has in common. */
 export interface Reply {
   inputTokens: number;
@@ -48,9 +51,11 @@ export async function readWithRetry({ model, timeoutMs, errors, ask }: Options) 
         throw new BillReadError(model, "timeout", usage);
       }
       if (error instanceof errors.APIError) {
-        throw new BillReadError(model, "api", usage, describe(error));
+        const code = REFUSED_REQUEST.includes(error.status ?? 0) ? "rejected" : "api";
+        throw new BillReadError(model, code, usage, describe(error));
       }
-      throw error;
+      // A dropped connection or a broken answer. The message can quote the bill.
+      throw new BillReadError(model, "api", usage, error instanceof Error ? error.name : undefined);
     }
 
     usage.inputTokens += reply.inputTokens;

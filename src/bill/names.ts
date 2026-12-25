@@ -7,19 +7,18 @@ const HIDDEN = /\*|x{3}/i;
 const HIDDEN_WORD = /(\S)[^\s*]*(?:\*|x{3})\S*/g;
 
 /**
- * Whether two printed names can be the same person or company. Bank slips hide
- * part of the surname ("สมชาย ใ***"), so later words only need to agree as far
- * as both show. The first word must match in full.
+ * Whether a printed name is the given own name. Bank slips hide part of the
+ * surname ("สมชาย ใ***"), so later words only need to agree as far as they are
+ * printed. A first name alone, or extra words, can be somebody else: "maybe".
  */
-export function sameName(a: string, b: string): boolean {
-  const [first, ...rest] = words(a);
-  const [otherFirst, ...otherRest] = words(b);
-  if (!first || first.length < 2 || first !== otherFirst) return false;
+export function matchName(printed: string, own: string): "yes" | "maybe" | "no" {
+  const [first, ...rest] = words(printed);
+  const [ownFirst, ...ownRest] = words(own);
+  if (!first || first.length < 2 || first !== ownFirst) return "no";
 
-  return rest.every((word, i) => {
-    const other = otherRest[i];
-    return other === undefined || word.startsWith(other) || other.startsWith(word);
-  });
+  const agrees = rest.every((word, i) => ownRest[i] === undefined || ownRest[i].startsWith(word));
+  if (!agrees) return "no";
+  return rest.length === ownRest.length ? "yes" : "maybe";
 }
 
 /** Whether a bank printed marks over part of this name. */

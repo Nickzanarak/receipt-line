@@ -13,6 +13,7 @@ export const pdf: PreparedFile = { kind: "pdf", base64: "UERG", pages: 2 };
 export const ctx: ReadContext = {
   today: "2026-12-24",
   ownNames: ["สมชาย ใจดี"],
+  ownTaxIds: [],
   categories: { expense: ["ค่าอาหาร", "ค่าเดินทาง"], income: ["ขายสินค้า"] },
 };
 
@@ -60,3 +61,15 @@ export const silentFetch: typeof globalThis.fetch = (_input, init) =>
   new Promise((_resolve, reject) => {
     init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
   });
+
+/** A response body that breaks off after the first bytes. */
+export function cutOff(): ReadableStream<Uint8Array> {
+  let started = false;
+  return new ReadableStream({
+    pull(controller) {
+      if (started) return controller.error(new TypeError("terminated"));
+      started = true;
+      controller.enqueue(new TextEncoder().encode('{"id":'));
+    },
+  });
+}

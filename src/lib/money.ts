@@ -3,13 +3,14 @@ import { toArabicDigits } from "@/lib/thai-digits";
 /** Money as a whole number of satang (1 baht = 100 satang). Never fractional. */
 export type Satang = number;
 
-/** After the baht come the satang, or a dash for none: "1,250.-" */
-const AMOUNT = /^(-?)(\d+|\d{1,3}(?:,\d{3})+)(?:\.(\d{1,2})|[.,\s]*-)?$/;
+const CURRENCY = /฿|บาท(?:ถ้วน)?|THB|baht|\bbt\b\.?/gi;
+/** After the baht come the satang, or a dash for none: "1,250.-" or "1,250=" */
+const AMOUNT = /^([-+]?)(\d+|\d{1,3}(?:,\d{3})+)(?:\.(\d{1,2})|[.,\s]*[-=])?$/;
 
 /** Reads a printed baht amount. Returns null rather than guessing. */
 export function parseBaht(text: string): Satang | null {
   const cleaned = toArabicDigits(text)
-    .replace(/฿|บาท|THB/gi, "")
+    .replace(CURRENCY, "")
     .trim();
   const match = AMOUNT.exec(cleaned);
   if (!match) return null;
@@ -17,7 +18,7 @@ export function parseBaht(text: string): Satang | null {
   const [, sign, baht, decimals = ""] = match;
   const satang = Number(baht.replaceAll(",", "") + decimals.padEnd(2, "0"));
   if (!Number.isSafeInteger(satang)) return null;
-  return sign && satang !== 0 ? -satang : satang;
+  return sign === "-" && satang !== 0 ? -satang : satang;
 }
 
 export function formatBaht(value: Satang): string {

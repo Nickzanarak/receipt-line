@@ -383,4 +383,5 @@ Revised 2026-12-25: the owner has no real bills and chose invented ones, with re
 - [x] **Step 6 (spends the owner's credit, ask first; done for `gpt-6-luna` on 25 Dec 2026):** run the tune set, adjust `prompt.ts` and rules only from tune mistakes, and repeat until it stops improving.
 - [x] **Step 7 (run for `gpt-6-luna` on 25 Dec 2026: gate missed, dates 35/37; the owner picked it knowing this, with a warning on every Thai-digit date):** run the holdout set once per model. Gate: total and date correct on at least 95%, `wrongTotalNoWarning` empty, p95 under 40 seconds. Report handwritten separately, with cost per 100 bills. The owner picks the model.
 - [x] **Step 8: Commit** the tuned prompt and the chosen `BILL_MODEL` in `.env.example`.
+- [ ] **Step 9 (spends the owner's credit, ask first):** the final review changed the prompt and the fields, and the samples were redrawn. Measure `gpt-6-luna` again: tune set, then the holdout set once. Same gate.
 - [ ] **Later, during live trial use:** compare what customers correct with what the AI read. Handwriting here comes from fonts and is easier than real handwriting.

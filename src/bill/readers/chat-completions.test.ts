@@ -3,6 +3,7 @@ import { createBillReader } from "@/bill/readers";
 import type { Effort } from "@/bill/types";
 import {
   ctx,
+  cutOff,
   pdf,
   photo,
   sampleRaw,
@@ -161,6 +162,25 @@ describe("failures", () => {
       fetch: silentFetch,
     });
     await expect(slow.read(photo, ctx)).rejects.toMatchObject({ code: "timeout" });
+  });
+
+  const broken = (body: BodyInit | null) => async () =>
+    new Response(body, { headers: { "content-type": "application/json" } });
+  test.each([
+    ["a connection that drops halfway", broken(cutOff())],
+    ["JSON that is not JSON", broken("ร้านกาแฟดี 1,284.00")],
+    ["an empty answer", broken("null")],
+    ["an answer without a message", broken('{"choices":[{"index":0,"finish_reason":"stop"}]}')],
+  ])("%s is an outage, and nothing of the answer is kept", async (_name, fetch) => {
+    const error = await reader(fetch).read(photo, ctx).catch((e: unknown) => e);
+    expect(error).toMatchObject({ name: "BillReadError", code: "api" });
+    expect((error as Error).message).not.toContain("กาแฟดี");
+    expect(error).not.toHaveProperty("cause");
+  });
+
+  test.each([400, 413, 422])("HTTP %i means this bill is refused, not an outage", async (status) => {
+    const { fetch } = scriptedFetch({ status, body: { error: { message: "x" } } });
+    await expect(reader(fetch).read(photo, ctx)).rejects.toMatchObject({ code: "rejected" });
   });
 
   test("reports an HTTP error once, without the response text", async () => {

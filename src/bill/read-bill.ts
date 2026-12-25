@@ -1,8 +1,31 @@
 import { checkBill, type CheckedBill } from "@/bill/check-bill";
 import { FileRejected, prepareFile, type RejectReason } from "@/bill/prepare-file";
-import { BillReadError, type BillReader, type ReadContext, type Usage } from "@/bill/types";
+import {
+  BillReadError,
+  type BillReader,
+  type ReadContext,
+  type ReadErrorCode,
+  type Usage,
+} from "@/bill/types";
 
-export type FailReason = RejectReason | "not_financial" | "multiple_documents" | "ai_unavailable";
+export type FailReason =
+  | RejectReason
+  | "not_financial"
+  | "multiple_documents"
+  /** An outage: keep the bill and read it later. */
+  | "ai_unavailable"
+  /** Trying again would cost money and end the same way: ask the customer. */
+  | "ai_could_not_read";
+
+const REASONS: Record<ReadErrorCode, FailReason> = {
+  timeout: "ai_unavailable",
+  api: "ai_unavailable",
+  refusal: "ai_could_not_read",
+  schema: "ai_could_not_read",
+  truncated: "ai_could_not_read",
+  rejected: "ai_could_not_read",
+  unsupported_file: "unsupported_type",
+};
 
 export type ReadResult =
   | { ok: true; bill: CheckedBill; usage: Usage }
@@ -30,8 +53,7 @@ export async function readBill(
   } catch (error) {
     if (error instanceof FileRejected) return failed(error.reason, null);
     if (error instanceof BillReadError) {
-      const reason = error.code === "unsupported_file" ? "unsupported_type" : "ai_unavailable";
-      return failed(reason, error.usage, error.message);
+      return failed(REASONS[error.code], error.usage, error.message);
     }
     throw error;
   }

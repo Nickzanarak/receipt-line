@@ -16,6 +16,29 @@ test("there are 60 different files, a third for tuning, spread over every group"
   }
 });
 
+test("every kind of trap is in both sets", () => {
+  const traps: Record<string, (raw: (typeof bills)[number]["raw"]) => boolean> = {
+    "Thai digits": ({ fields }) => /[๐-๙]/.test(`${fields.docDate.text}${fields.total.text}`),
+    "credit note": ({ kind }) => kind === "credit_note",
+    "other charges": ({ fields }) => fields.otherCharges.text !== null,
+    "goods without VAT": ({ fields }) => fields.untaxed.text !== null,
+    withholding: ({ fields }) => fields.wht.text !== null,
+    discount: ({ fields }) => fields.discount.text !== null,
+  };
+  for (const [name, has] of Object.entries(traps)) {
+    const sets = readable.filter(({ raw }) => has(raw)).map(({ label }) => label.set);
+    expect(new Set(sets), name).toEqual(new Set(["tune", "holdout"]));
+  }
+});
+
+test("a full tax invoice also prints the buyer's tax ID", () => {
+  const [own] = SAMPLE_CONTEXT.ownTaxIds;
+  expect(isValidThaiTaxId(own)).toBe(true);
+  const invoices = readable.filter(({ raw }) => raw.kind === "tax_invoice");
+  expect(invoices).toHaveLength(13);
+  for (const invoice of invoices) expect(billHtml(invoice)).toContain(own);
+});
+
 test("every run makes the same bills", () => {
   expect(sampleBills()).toEqual(bills);
 });

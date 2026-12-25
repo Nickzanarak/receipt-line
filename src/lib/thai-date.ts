@@ -23,17 +23,22 @@ const MONTHS = [
 ];
 
 const YEAR_FIRST = /^(\d{4})([-/.])(\d{1,2})\2(\d{1,2})(?=$|[\sT,])/;
-const DAY_FIRST = /^(\d{1,2})([-/.])(\d{1,2})\2(\d{4}|\d{2})(?=$|[\s,])/;
+const DAY_FIRST = /^(\d{1,2})\s*([-/.])\s*(\d{1,2})\s*\2\s*(\d{4}|\d{2})(?=$|[\s,])/;
 const NAMED_MONTH = /^(\d{1,2})[\s/-]*([ก-๙.]+|[a-z.]+)[\s/,-]*(\d{4}|\d{2})(?=$|[\s,])/i;
+const ENGLISH_MONTH_FIRST = /^([a-z]+)\.?\s+(\d{1,2})(?:st|nd|rd|th)?[\s,]+(\d{4})(?=$|[\s,])/i;
+/** A label, a weekday or the time, in any order: "วันพฤหัสบดีที่", "Date:", "14:05 น." */
+const BEFORE_DATE =
+  /^(?:(?:วัน[ก-๙]*|date|(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*|\d{1,2}:\d{2}(?::\d{2})?(?:\s*น\.)?)[\s:.,]*)+/i;
 
 /**
- * Reads a date as printed on a Thai bill, ignoring any time after it.
+ * Reads a date as printed on a Thai bill, ignoring any label, weekday or time.
  * Numeric dates are day first. Returns null rather than guessing.
  */
 export function parseThaiDate(text: string, today: IsoDate): IsoDate | null {
   const cleaned = toArabicDigits(text)
+    .trim()
+    .replace(BEFORE_DATE, "")
     .replace(/[พค]\.?ศ\.?/, " ")
-    .replace(/^\s*วันที่\s*:?/, "")
     .replace("เดือน", " ")
     .trim();
 
@@ -45,6 +50,9 @@ export function parseThaiDate(text: string, today: IsoDate): IsoDate | null {
 
   match = NAMED_MONTH.exec(cleaned);
   if (match) return toIsoDate(match[3], monthNumber(match[2]), Number(match[1]), today);
+
+  match = ENGLISH_MONTH_FIRST.exec(cleaned);
+  if (match) return toIsoDate(match[3], monthNumber(match[1]), Number(match[2]), today);
 
   return null;
 }

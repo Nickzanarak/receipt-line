@@ -10,6 +10,7 @@ import type { Group, Label, Truth } from "./label";
 export const SAMPLE_CONTEXT: ReadContext = {
   today: "2026-12-25",
   ownNames: ["ปกรณ์ แสงทอง", "บริษัท บ้านสวนกาแฟ จำกัด"],
+  ownTaxIds: ["0990000000011"],
   categories: {
     expense: [
       "วัตถุดิบ/สินค้าเพื่อขาย",
@@ -42,6 +43,7 @@ export interface Paper {
   vendor: string;
   vendorLines: string[];
   buyer: string | null;
+  buyerLines?: string[];
   docNumber: string;
   date: string;
   items: Item[];
@@ -87,25 +89,24 @@ type Draft = Pick<SampleBill, "page" | "raw"> &
   };
 
 const GROUPS: { group: Group; count: number; draft: (i: number, random: Random) => Draft }[] = [
-  { group: "shop_receipt", count: 14, draft: shopReceipt },
+  { group: "shop_receipt", count: 12, draft: shopReceipt },
   { group: "restaurant", count: 3, draft: restaurant },
   { group: "tax_invoice", count: 13, draft: taxInvoice },
   { group: "transfer_slip", count: 12, draft: transferSlip },
   { group: "handwritten", count: 11, draft: handwritten },
-  { group: "special", count: 7, draft: special },
+  { group: "special", count: 9, draft: special },
 ];
 
 /** Sixty invented Thai bills with their right answers. The same every time. */
 export function sampleBills(): SampleBill[] {
-  let seed = 1000;
+  let seed = 2000;
   return GROUPS.flatMap(({ group, count, draft }) =>
     Array.from({ length: count }, (_, i): SampleBill => {
       seed++;
       const { page, raw, truth, expect = "bill", pdf = false, doubts = [], ...rest } = draft(i, new Random(seed));
       const label: Label = {
         file: `${group}-${String(i + 1).padStart(2, "0")}.${pdf ? "pdf" : "jpg"}`,
-        // One in every three, at a shifting place. Dates in Thai digits still land
-        // in the holdout set only: spread them when new bills are drawn.
+        // One in every three, at a shifting place so that no style lands in one set only.
         set: i % 3 === Math.floor(i / 3) % 3 ? "tune" : "holdout",
         group,
         expect,
@@ -151,6 +152,11 @@ const COMPANIES = [
   "หจก. ภูผาขนส่ง",
   "บริษัท น้ำค้างซอฟต์ จำกัด",
 ];
+/** The business that uses the service. Its tax ID must not be taken for the seller's. */
+const BUYER = {
+  buyer: SAMPLE_CONTEXT.ownNames[1],
+  buyerLines: [`เลขประจำตัวผู้เสียภาษี ${SAMPLE_CONTEXT.ownTaxIds[0]}`, "สำนักงานใหญ่"],
+};
 const PEOPLE = ["นาย มานะ ขยันดี", "น.ส. ชูใจ เรียนเก่ง", "นาง ปิติ พอใจ", "นาย วีระ กล้าหาญ"];
 const BANKS = ["ธนาคารเมฆขาว", "ธนาคารสายรุ้ง"];
 const GOODS: [name: string, price: Satang][] = [
@@ -223,14 +229,14 @@ function restaurant(i: number, random: Random): Draft {
   ];
   const { items, sum } = buy(random, menu, 4);
   const service = Math.round(sum / 10);
-  const vat = Math.round((sum + service) * 0.07);
-  const total = sum + service + vat;
-  const taxId = fakeTaxId(random);
+  const vat = i === 1 ? null : Math.round((sum + service) * 0.07);
+  const total = sum + service + (vat ?? 0);
+  const taxId = vat === null ? null : fakeTaxId(random);
   const { iso, text } = randomDate(random, "be_time");
   const paper: Paper = {
-    title: "ใบเสร็จรับเงิน/ใบกำกับภาษีอย่างย่อ",
+    title: vat === null ? "ใบเสร็จรับเงิน" : "ใบเสร็จรับเงิน/ใบกำกับภาษีอย่างย่อ",
     vendor: ["ครัวริมคลอง", "ร้านอาหาร ใบเตย", "บ้านปูดอง"][i],
-    vendorLines: [`TAX ID ${taxId}`, `โต๊ะ ${random.int(1, 20)}`],
+    vendorLines: [...(taxId ? [`TAX ID ${taxId}`] : []), `โต๊ะ ${random.int(1, 20)}`],
     buyer: null,
     docNumber: `T${random.digits(6)}`,
     date: text,
@@ -238,18 +244,19 @@ function restaurant(i: number, random: Random): Draft {
     summary: [
       ["รวมค่าอาหาร", formatBaht(sum)],
       ["ค่าบริการ 10%", formatBaht(service)],
-      ["ภาษีมูลค่าเพิ่ม 7%", formatBaht(vat)],
+      ...optional("ภาษีมูลค่าเพิ่ม 7%", vat === null ? null : formatBaht(vat)),
       ["รวมทั้งสิ้น", formatBaht(total)],
     ],
     footer: ["ขอบคุณค่ะ"],
   };
   return {
     page: { layout: "receipt", papers: [paper] },
-    raw: perfectAnswer("short_tax_invoice", {
+    raw: perfectAnswer(vat === null ? "receipt" : "short_tax_invoice", {
       ...paperFields(paper),
       vendorTaxId: taxId,
       subtotal: formatBaht(sum),
-      vat: formatBaht(vat),
+      otherCharges: formatBaht(service),
+      vat: vat === null ? null : formatBaht(vat),
       total: formatBaht(total),
     }),
     truth: truth({ total, docDate: iso, vendorName: paper.vendor, vendorTaxId: taxId, vat }),
@@ -260,8 +267,10 @@ function taxInvoice(i: number, random: Random): Draft {
   const withheld = i % 3 === 1;
   const { items, sum } = buy(random, withheld ? SERVICES : GOODS, withheld ? 2 : random.int(3, 6));
   const discount = i % 3 === 2 ? Math.round(sum / 2000) * 100 : 0;
-  const net = sum - discount;
-  const vat = Math.round(net * 0.07);
+  const delivery = i % 6 === 0 ? 15000 : 0;
+  const untaxed = i % 6 === 3 ? items[0].satang : 0;
+  const net = sum - discount + delivery;
+  const vat = Math.round((net - untaxed) * 0.07);
   const wht = withheld ? Math.round(net * 0.03) : 0;
   const total = net + vat - wht;
   const taxId = fakeTaxId(random);
@@ -277,13 +286,15 @@ function taxInvoice(i: number, random: Random): Draft {
       `เลขประจำตัวผู้เสียภาษี ${printedTaxId}`,
       branch,
     ],
-    buyer: SAMPLE_CONTEXT.ownNames[1],
+    ...BUYER,
     docNumber: `IV69${random.digits(2)}-${random.digits(4)}`,
     date: text,
     items,
     summary: [
-      ["รวมเงิน", formatBaht(sum)],
+      ...optional("มูลค่าสินค้าไม่เสียภาษี", untaxed ? formatBaht(untaxed) : null),
+      [untaxed ? "มูลค่าสินค้าเสียภาษี" : "รวมเงิน", formatBaht(sum - untaxed)],
       ...optional("ส่วนลด", discount ? formatBaht(discount) : null),
+      ...optional("ค่าจัดส่ง", delivery ? formatBaht(delivery) : null),
       ["ภาษีมูลค่าเพิ่ม 7%", formatBaht(vat)],
       ...optional("จำนวนเงินรวมทั้งสิ้น", withheld ? formatBaht(net + vat) : null),
       ...optional("หักภาษี ณ ที่จ่าย 3%", withheld ? formatBaht(wht) : null),
@@ -298,7 +309,9 @@ function taxInvoice(i: number, random: Random): Draft {
       ...paperFields(paper),
       vendorTaxId: printedTaxId,
       branch,
-      subtotal: formatBaht(sum),
+      subtotal: formatBaht(sum - untaxed),
+      untaxed: untaxed ? formatBaht(untaxed) : null,
+      otherCharges: delivery ? formatBaht(delivery) : null,
       discount: discount ? formatBaht(discount) : null,
       vat: formatBaht(vat),
       wht: withheld ? formatBaht(wht) : null,
@@ -354,14 +367,15 @@ function transferSlip(i: number, random: Random): Draft {
 
 function handwritten(i: number, random: Random): Draft {
   const goods: typeof GOODS = [
-    ["ผักรวม", 12000],
-    ["หมูสด 3 กก.", 45000],
+    ["ผักรวม", 13700],
+    ["หมูสด 3 กก.", 47900],
     ["น้ำแข็ง 5 ถุง", 20000],
     ["ค่าแรงช่างไฟ", 80000],
-    ["ไข่ไก่ 5 แผง", 65000],
+    ["ไข่ไก่ 5 แผง", 63900],
   ];
   const bought = buy(random, goods, random.int(1, 4), 1);
-  const style = i % 4;
+  // Thai digits are the hardest, so they come up most often, in both sets.
+  const style = [0, 1, 2, 3, 2, 0, 1, 2, 2, 3, 2][i];
   const write = (amount: Satang) => {
     const baht = formatBaht(amount).replace(/\.00$/, "");
     return [`${baht}.-`, baht.replaceAll(",", ""), toThaiDigits(`${baht}.-`), `${baht}.00`][style];
@@ -392,7 +406,12 @@ function handwritten(i: number, random: Random): Draft {
     page: { layout: "cash_bill", papers: [paper] },
     raw: perfectAnswer("cash_bill", { ...paperFields(paper), total }, { handwritten: true }),
     truth: truth({ total: bought.sum, docDate: iso, vendorName: paper.vendor }),
-    doubts: /[๐-๙]/.test(text) ? [{ field: "docDate", why: "unclear" }] : [],
+    doubts: /[๐-๙]/.test(text)
+      ? [
+          { field: "total", why: "unclear" },
+          { field: "docDate", why: "unclear" },
+        ]
+      : [],
   };
 }
 
@@ -466,6 +485,9 @@ function special(i: number, random: Random): Draft {
           ],
         },
       };
+    case 7:
+    case 8:
+      return creditNote(i, random);
     default: {
       // Items and change are left out: the total cannot be worked out from the rest.
       const hidden: Paper = {
@@ -482,6 +504,53 @@ function special(i: number, random: Random): Draft {
       };
     }
   }
+}
+
+/** Goods sent back: the amounts printed last are what the customer gets back. */
+function creditNote(i: number, random: Random): Draft {
+  const [name, price] = random.pick(GOODS);
+  const bought = price * 10;
+  const returned = price * random.int(1, 4);
+  const vat = Math.round(returned * 0.07);
+  const taxId = fakeTaxId(random);
+  const { iso, text } = randomDate(random, "be");
+  const paper: Paper = {
+    title: "ใบลดหนี้",
+    vendor: COMPANIES[i % COMPANIES.length],
+    vendorLines: [`เลขประจำตัวผู้เสียภาษี ${taxId}`, "สำนักงานใหญ่"],
+    ...BUYER,
+    docNumber: `CN69-${random.digits(4)}`,
+    date: text,
+    items: [{ name: `รับคืน ${name}`, qty: returned / price, amount: formatBaht(returned) }],
+    summary: [
+      ["มูลค่าตามใบกำกับภาษีเดิม", formatBaht(bought)],
+      ["มูลค่าที่ถูกต้อง", formatBaht(bought - returned)],
+      ["ผลต่าง", formatBaht(returned)],
+      ["ภาษีมูลค่าเพิ่ม 7%", formatBaht(vat)],
+      ["จำนวนเงินรวมทั้งสิ้น", formatBaht(returned + vat)],
+    ],
+    footer: ["เหตุผล: ส่งคืนสินค้า", "ผู้มีอำนาจลงนาม ........................"],
+  };
+  return {
+    page: { layout: "invoice", papers: [paper] },
+    raw: perfectAnswer("credit_note", {
+      ...paperFields(paper),
+      vendorTaxId: taxId,
+      branch: "สำนักงานใหญ่",
+      subtotal: formatBaht(returned),
+      vat: formatBaht(vat),
+      total: formatBaht(returned + vat),
+    }),
+    truth: truth({
+      total: returned + vat,
+      docDate: iso,
+      direction: "income",
+      vendorName: paper.vendor,
+      vendorTaxId: taxId,
+      vat,
+    }),
+    doubts: [{ field: "direction", why: "refund" }],
+  };
 }
 
 // ---------- building blocks ----------

@@ -55,7 +55,7 @@ describe("a wrong total", () => {
   test("without a warning is listed and fails the run", () => {
     const score = change("shop_receipt-01.jpg", { total: 1 });
     expect(score.total).toEqual({ right: 55, of: 56 });
-    expect(score.totalByGroup.shop_receipt).toEqual({ right: 13, of: 14 });
+    expect(score.totalByGroup.shop_receipt).toEqual({ right: 11, of: 12 });
     expect(score.wrongTotalNoWarning).toEqual(["shop_receipt-01.jpg"]);
     expect(passes(score)).toBe(false);
   });

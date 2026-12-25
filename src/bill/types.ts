@@ -12,6 +12,8 @@ export const FIELD_NAMES = [
   "discount",
   "vat",
   "wht",
+  "otherCharges",
+  "untaxed",
   "total",
   "slipRef",
   "payerName",
@@ -35,6 +37,7 @@ export const RawBillSchema = z.object({
     "transfer_slip",
     "cash_bill",
     "invoice",
+    "credit_note",
     "other",
   ]),
   handwritten: z.boolean(),
@@ -48,6 +51,8 @@ export const RawBillSchema = z.object({
     discount: field,
     vat: field,
     wht: field,
+    otherCharges: field,
+    untaxed: field,
     total: field,
     slipRef: field,
     payerName: field,
@@ -66,6 +71,8 @@ export interface ReadContext {
   today: IsoDate;
   /** Names of the business and its owner. Used by our checks, never sent to the AI. */
   ownNames: string[];
+  /** Their tax IDs, 13 digits each. Used and kept back in the same way. */
+  ownTaxIds: string[];
   categories: { expense: string[]; income: string[] };
 }
 
@@ -89,7 +96,10 @@ export type ReadErrorCode =
   | "schema"
   | "truncated"
   | "timeout"
+  /** Out of reach, overloaded or not set up well. Worth another try later. */
   | "api"
+  /** The provider will not take this bill. */
+  | "rejected"
   | "unsupported_file";
 
 /** Safe to log: carries no text from the bill or from the provider's answer. */

@@ -60,7 +60,7 @@ function paperHtml(paper: Paper, layout: string, stained: boolean): string {
 <header><h1>${paper.vendor}</h1>${paper.vendorLines.map((line) => `<p>${line}</p>`).join("")}</header>
 <h2>${paper.title}</h2>
 <dl><dt>เลขที่</dt><dd>${paper.docNumber}</dd><dt>วันที่</dt><dd>${paper.date}</dd>
-${paper.buyer ? `<dt>ลูกค้า</dt><dd>${paper.buyer}</dd>` : ""}</dl>
+${paper.buyer ? `<dt>ลูกค้า</dt><dd>${[paper.buyer, ...(paper.buyerLines ?? [])].join("<br>")}</dd>` : ""}</dl>
 <table class="items"><tr><th>รายการ</th><th>จำนวน</th><th>ราคา</th></tr>
 ${paper.items.map((item) => `<tr><td>${item.name}</td><td>${item.qty}</td><td>${item.amount}</td></tr>`).join("")}
 </table>
