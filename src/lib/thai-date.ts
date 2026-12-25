@@ -34,6 +34,7 @@ export function parseThaiDate(text: string, today: IsoDate): IsoDate | null {
   const cleaned = toArabicDigits(text)
     .replace(/[พค]\.?ศ\.?/, " ")
     .replace(/^\s*วันที่\s*:?/, "")
+    .replace("เดือน", " ")
     .trim();
 
   let match = YEAR_FIRST.exec(cleaned);

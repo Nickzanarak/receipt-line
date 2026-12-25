@@ -139,12 +139,15 @@ export function checkBill(raw: RawBill, ctx: ReadContext): CheckedBill {
       (discount === null && shown("discount") !== null) ||
       (wht === null && shown("wht") !== null);
     if (total !== null && subtotal !== null && !unreadable) {
-      const net = subtotal - (discount ?? 0);
-      const beforeVat = net + (vat ?? 0) - (wht ?? 0);
-      if (vat !== null && includesVat(net, vat) && isClose(net - (wht ?? 0), total)) {
-        subtotal -= vat;
-      } else if (!isClose(beforeVat, total)) {
-        doubt("total", "sum_mismatch");
+      const gross = total + (wht ?? 0);
+      const expected = gross - (vat ?? 0) + (discount ?? 0);
+      if (!isClose(subtotal, expected)) {
+        // Shops print subtotals that include VAT or leave out a service charge.
+        // The total is still right when the VAT on the bill agrees with it.
+        const pricesIncludeVat =
+          raw.kind === "short_tax_invoice" && isClose(subtotal - (discount ?? 0), gross);
+        if (vat !== null && vatAgrees(gross, vat, pricesIncludeVat)) subtotal = expected;
+        else doubt("total", "sum_mismatch");
       }
     }
     flagIfUnclear("total");
@@ -215,9 +218,10 @@ function pickCategory(category: string, allowed: string[]): string {
   return allowed.includes(name) ? name : OTHER_CATEGORY;
 }
 
-/** Whether `vat` is the 7% already inside `amount`, as shops usually print it. */
-function includesVat(amount: Satang, vat: Satang): boolean {
-  return vat > 0 && Math.abs((amount * 7) / 107 - vat) <= VAT_TOLERANCE;
+/** Whether `vat` is the 7% inside `gross`, or less when only some goods may be taxed. */
+function vatAgrees(gross: Satang, vat: Satang, someUntaxed: boolean): boolean {
+  const difference = (gross * 7) / 107 - vat;
+  return vat > 0 && difference >= -VAT_TOLERANCE && (someUntaxed || difference <= VAT_TOLERANCE);
 }
 
 function isClose(a: Satang, b: Satang): boolean {

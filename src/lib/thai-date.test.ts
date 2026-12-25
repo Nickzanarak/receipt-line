@@ -20,6 +20,8 @@ describe("parseThaiDate", () => {
     "24ธ.ค.69 14:05 น.",
     "วันที่ 24/12/2569",
     "2569-12-24",
+    "วันที่ 24 เดือน ธ.ค. พ.ศ. 2569",
+    "๒๔ เดือน ธันวาคม ๒๕๖๙",
   ])("reads %s", (text) => expect(parseThaiDate(text, today)).toBe("2026-12-24"));
 
   test.each([

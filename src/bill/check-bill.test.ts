@@ -170,12 +170,37 @@ describe("prices that already include VAT", () => {
     });
   });
 
+  test("are accepted when only some goods carry VAT", () => {
+    // 1,000 in total, of which 535 is taxed at 7/107
+    expect(included({ subtotal: "1,000.00", vat: "35.00", total: "1,000.00" })).toMatchObject({
+      status: "saved",
+      subtotal: 96500,
+    });
+  });
+
+  test("are still compared with the total", () => {
+    expect(included({ subtotal: "1,000.00", vat: "35.00", total: "1,100.00" })).toMatchObject({
+      status: "needs_review",
+      doubts: [{ field: "total", why: "sum_mismatch" }],
+    });
+  });
+
   test("do not hide a subtotal copied into the total", () => {
     expect(taxInvoice({ fields: { total: "1,200.00" } })).toMatchObject({
       status: "needs_review",
       subtotal: 120000,
       doubts: [{ field: "total", why: "sum_mismatch" }],
     });
+  });
+});
+
+test("a service charge we have no field for is not an error when VAT confirms the total", () => {
+  // food 1,000 + service 100 = 1,100, plus VAT 77
+  const fields = { subtotal: "1,000.00", vat: "77.00", total: "1,177.00" };
+  expect(taxInvoice({ fields })).toMatchObject({ status: "saved", subtotal: 110000 });
+  expect(taxInvoice({ fields: { ...fields, total: "1,171.00" } })).toMatchObject({
+    status: "needs_review",
+    doubts: [{ field: "total", why: "sum_mismatch" }],
   });
 });
 
