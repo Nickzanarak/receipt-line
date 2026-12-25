@@ -1,0 +1,26 @@
+import { toArabicDigits } from "@/lib/thai-digits";
+
+/** Money as a whole number of satang (1 baht = 100 satang). Never fractional. */
+export type Satang = number;
+
+const AMOUNT = /^(-?)(\d+|\d{1,3}(?:,\d{3})+)(?:\.(\d{1,2}))?$/;
+
+/** Reads a printed baht amount. Returns null rather than guessing. */
+export function parseBaht(text: string): Satang | null {
+  const cleaned = toArabicDigits(text)
+    .replace(/฿|บาท|THB/gi, "")
+    .trim();
+  const match = AMOUNT.exec(cleaned);
+  if (!match) return null;
+
+  const [, sign, baht, decimals = ""] = match;
+  const satang = Number(baht.replaceAll(",", "") + decimals.padEnd(2, "0"));
+  if (!Number.isSafeInteger(satang)) return null;
+  return sign && satang !== 0 ? -satang : satang;
+}
+
+export function formatBaht(value: Satang): string {
+  const digits = String(Math.abs(value)).padStart(3, "0");
+  const baht = digits.slice(0, -2).replace(/\B(?=(\d{3})+$)/g, ",");
+  return `${value < 0 ? "-" : ""}${baht}.${digits.slice(-2)}`;
+}
