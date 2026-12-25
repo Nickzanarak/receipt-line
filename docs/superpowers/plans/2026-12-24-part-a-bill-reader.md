@@ -61,10 +61,10 @@
 **Interfaces:**
 - Produces: `type Satang = number`; `parseBaht(text: string): Satang | null`; `formatBaht(value: Satang): string`; scripts `npm test`, `npm run typecheck`, `npm run lint`
 
-- [ ] **Step 1: Scaffold.** Run `npx create-next-app@16.5.3 . --ts --tailwind --eslint --app --src-dir --empty --use-npm --import-alias "@/*" --disable-git --yes`. The existing `docs/` folder is on its allow-list. Expected: `src/app/page.tsx` exists.
-- [ ] **Step 2: Protect private data first.** Append `private/`, `.env*`, `!.env.example` to `.gitignore`. `.env.example` holds `ANTHROPIC_API_KEY=`, `BILL_MODEL=claude-opus-5-6`, `BILL_EFFORT=low`. Run `git init -b main`, create `private/x` and `.env.local`, then `git status --short --untracked-files=all`. Expected: neither appears. Delete `private/x`.
-- [ ] **Step 3: Add Vitest and tsx** as dev dependencies; scripts `"test": "vitest run"`, `"typecheck": "tsc --noEmit"`; alias `@` → `src` in `vitest.config.ts`.
-- [ ] **Step 4: Write the failing test**
+- [x] **Step 1: Scaffold.** Run `npx create-next-app@16.5.3 . --ts --tailwind --eslint --app --src-dir --empty --use-npm --import-alias "@/*" --disable-git --yes`. The existing `docs/` folder is on its allow-list. Expected: `src/app/page.tsx` exists.
+- [x] **Step 2: Protect private data first.** Append `private/`, `.env*`, `!.env.example` to `.gitignore`. `.env.example` holds `ANTHROPIC_API_KEY=`, `BILL_MODEL=claude-opus-5-6`, `BILL_EFFORT=low`. Run `git init -b main`, create `private/x` and `.env.local`, then `git status --short --untracked-files=all`. Expected: neither appears. Delete `private/x`.
+- [x] **Step 3: Add Vitest and tsx** as dev dependencies; scripts `"test": "vitest run"`, `"typecheck": "tsc --noEmit"`; alias `@` → `src` in `vitest.config.ts`.
+- [x] **Step 4: Write the failing test**
 
 ```ts
 test.each([
@@ -81,10 +81,10 @@ test("formatBaht", () => {
 });
 ```
 
-- [ ] **Step 5: Run `npx vitest run src/lib/money.test.ts`.** Expected: FAIL, module not found.
-- [ ] **Step 6: Implement `src/lib/money.ts`.** Convert Thai digits, strip `฿`, `บาท`, `THB` and outer spaces, match with a regex, and build satang from the integer and decimal strings. No `parseFloat`.
-- [ ] **Step 7: Run `npm test`, `npm run typecheck`, `npm run lint`.** Expected: all pass.
-- [ ] **Step 8: Commit** `chore: scaffold app and add exact baht parsing`.
+- [x] **Step 5: Run `npx vitest run src/lib/money.test.ts`.** Expected: FAIL, module not found.
+- [x] **Step 6: Implement `src/lib/money.ts`.** Convert Thai digits, strip `฿`, `บาท`, `THB` and outer spaces, match with a regex, and build satang from the integer and decimal strings. No `parseFloat`.
+- [x] **Step 7: Run `npm test`, `npm run typecheck`, `npm run lint`.** Expected: all pass.
+- [x] **Step 8: Commit** `chore: scaffold app and add exact baht parsing`.
 
 ### Task 2: Thai dates and tax IDs
 
@@ -95,7 +95,7 @@ test("formatBaht", () => {
 **Interfaces:**
 - Produces: `type IsoDate = string`; `parseThaiDate(text: string, today: IsoDate): IsoDate | null`; `todayInBangkok(now?: Date): IsoDate`; `normalizeTaxId(text: string): string | null`; `isValidThaiTaxId(digits: string): boolean`
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 const today = "2026-12-24";
@@ -116,10 +116,10 @@ test("tax id", () => {
 });
 ```
 
-- [ ] **Step 2: Run both files.** Expected: FAIL, modules not found.
-- [ ] **Step 3: Implement.** Numeric dates are always day first. Four-digit years above 2400 are Buddhist Era (subtract 543). For two-digit years, build both `2000+yy` and `2500+yy−543` and keep the date closest to `today`. Checksum: weights 13 down to 2 over the first 12 digits, `(11 − sum % 11) % 10` equals the last digit.
-- [ ] **Step 4: Run `npm test`.** Expected: PASS.
-- [ ] **Step 5: Commit** `feat: parse Thai dates and tax IDs`.
+- [x] **Step 2: Run both files.** Expected: FAIL, modules not found.
+- [x] **Step 3: Implement.** Numeric dates are always day first. Four-digit years above 2400 are Buddhist Era (subtract 543). For two-digit years, build both `2000+yy` and `2500+yy−543` and keep the date closest to `today`. Checksum: weights 13 down to 2 over the first 12 digits, `(11 − sum % 11) % 10` equals the last digit.
+- [x] **Step 4: Run `npm test`.** Expected: PASS.
+- [x] **Step 5: Commit** `feat: parse Thai dates and tax IDs`.
 
 ### Task 3: File preparation
 
@@ -143,8 +143,8 @@ export function prepareFile(
 ): Promise<PreparedFile>;
 ```
 
-- [ ] **Step 1: Make the encrypted fixture** once with Python in a throwaway virtual environment: `pypdf` `PdfWriter`, one blank page, `encrypt("1234", algorithm="RC4-128")`. Commit the PDF, not the script.
-- [ ] **Step 2: Write the failing tests.** Generate the other inputs in the test with sharp and pdf-lib.
+- [x] **Step 1: Make the encrypted fixture** once with Python in a throwaway virtual environment: `pypdf` `PdfWriter`, one blank page, `encrypt("1234", algorithm="RC4-128")`. Commit the PDF, not the script.
+- [x] **Step 2: Write the failing tests.** Generate the other inputs in the test with sharp and pdf-lib.
 
 | Test | Assertion |
 |---|---|
@@ -159,10 +159,10 @@ export function prepareFile(
 | `%PDF-` followed by junk; JPEG cut to its first 100 bytes | reject with `unreadable_file` |
 | GIF header; text file | reject with `unsupported_type` |
 
-- [ ] **Step 3: Run the file.** Expected: FAIL, module not found.
-- [ ] **Step 4: Implement.** Detect type from magic bytes, never from a name. Check size first. Images: auto-orient, flatten on white, fit inside 2576 px without enlarging, JPEG quality 85.
-- [ ] **Step 5: Run `npm test`.** Expected: PASS.
-- [ ] **Step 6: Commit** `feat: validate and normalise bill files`.
+- [x] **Step 3: Run the file.** Expected: FAIL, module not found.
+- [x] **Step 4: Implement.** Detect type from magic bytes, never from a name. Check size first. Images: auto-orient, flatten on white, fit inside 2576 px without enlarging, JPEG quality 85.
+- [x] **Step 5: Run `npm test`.** Expected: PASS.
+- [x] **Step 6: Commit** `feat: validate and normalise bill files`.
 
 ### Task 4: Claude bill reader
 

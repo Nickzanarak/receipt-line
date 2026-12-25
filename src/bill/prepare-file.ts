@@ -1,0 +1,117 @@
+import convertHeic from "heic-convert";
+import { PDFDocument } from "pdf-lib";
+import sharp from "sharp";
+
+const MAX_BYTES = 10 * 1024 * 1024;
+const MAX_PDF_PAGES = 5;
+/** Longest edge the vision model reads; anything larger is wasted upload. */
+const MAX_EDGE_PX = 2576;
+const JPEG_QUALITY = 85;
+
+export type PreparedFile =
+  | { kind: "image"; mediaType: "image/jpeg"; base64: string; width: number; height: number }
+  | { kind: "pdf"; base64: string; pages: number };
+
+export type RejectReason =
+  | "too_large"
+  | "unsupported_type"
+  | "unreadable_file"
+  | "pdf_too_long"
+  | "pdf_encrypted";
+
+export class FileRejected extends Error {
+  readonly reason: RejectReason;
+
+  constructor(reason: RejectReason, cause?: unknown) {
+    super(reason, { cause });
+    this.name = "FileRejected";
+    this.reason = reason;
+  }
+}
+
+interface Deps {
+  heicToJpeg: (bytes: Uint8Array) => Promise<Uint8Array>;
+}
+
+const defaultDeps: Deps = {
+  heicToJpeg: (bytes) => convertHeic({ buffer: bytes, format: "JPEG", quality: 0.92 }),
+};
+
+/** Checks an uploaded bill and turns it into what the bill reader accepts. */
+export async function prepareFile(
+  bytes: Uint8Array,
+  deps: Deps = defaultDeps,
+): Promise<PreparedFile> {
+  if (bytes.byteLength > MAX_BYTES) throw new FileRejected("too_large");
+
+  switch (sniffType(bytes)) {
+    case "pdf":
+      return preparePdf(bytes);
+    case "image":
+      return prepareImage(bytes);
+    case "heic":
+      return prepareImage(await orUnreadable(() => deps.heicToJpeg(bytes)));
+    case null:
+      throw new FileRejected("unsupported_type");
+  }
+}
+
+const HEIC_BRANDS = new Set(["heic", "heix", "heim", "heis", "hevc", "hevx", "mif1", "msf1"]);
+
+/** Looks at the first bytes only: names and declared types can lie. */
+function sniffType(bytes: Uint8Array): "image" | "heic" | "pdf" | null {
+  const ascii = (start: number, end: number) =>
+    String.fromCharCode(...bytes.subarray(start, end));
+
+  if (ascii(0, 5) === "%PDF-") return "pdf";
+  if (ascii(0, 3) === "\xff\xd8\xff") return "image"; // JPEG
+  if (ascii(0, 8) === "\x89PNG\r\n\x1a\n") return "image";
+  if (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") return "image";
+  if (ascii(4, 8) === "ftyp" && HEIC_BRANDS.has(ascii(8, 12))) return "heic";
+  return null;
+}
+
+async function prepareImage(bytes: Uint8Array): Promise<PreparedFile> {
+  // "error" still refuses truncated files but allows the harmless warnings
+  // some phone cameras cause.
+  const { data, info } = await orUnreadable(() =>
+    sharp(bytes, { failOn: "error" })
+      .autoOrient()
+      .flatten({ background: "white" })
+      .resize({
+        width: MAX_EDGE_PX,
+        height: MAX_EDGE_PX,
+        fit: "inside",
+        withoutEnlargement: true,
+      })
+      .jpeg({ quality: JPEG_QUALITY })
+      .toBuffer({ resolveWithObject: true }),
+  );
+  return {
+    kind: "image",
+    mediaType: "image/jpeg",
+    base64: data.toString("base64"),
+    width: info.width,
+    height: info.height,
+  };
+}
+
+async function preparePdf(bytes: Uint8Array): Promise<PreparedFile> {
+  const doc = await orUnreadable(() =>
+    PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true }),
+  );
+  if (doc.isEncrypted) throw new FileRejected("pdf_encrypted");
+
+  const pages = await orUnreadable(async () => doc.getPageCount());
+  if (pages === 0) throw new FileRejected("unreadable_file");
+  if (pages > MAX_PDF_PAGES) throw new FileRejected("pdf_too_long");
+  return { kind: "pdf", base64: Buffer.from(bytes).toString("base64"), pages };
+}
+
+async function orUnreadable<T>(decode: () => Promise<T>): Promise<T> {
+  try {
+    return await decode();
+  } catch (error) {
+    throw new FileRejected("unreadable_file", error);
+  }
+}
