@@ -1,0 +1,320 @@
+import { describe, expect, test } from "vitest";
+import { checkBill } from "@/bill/check-bill";
+import type { Clarity, FieldName, RawBill, ReadContext } from "@/bill/types";
+import { ctx as baseCtx, sampleRaw } from "../../tests/helpers/bill-reader";
+
+const ctx: ReadContext = { ...baseCtx, ownNames: ["สมชาย ใจดี", "บริษัท กาแฟดี จำกัด"] };
+
+type FieldChange = string | null | [text: string | null, clarity: Clarity];
+type Change = Partial<Omit<RawBill, "fields">> & { fields?: Partial<Record<FieldName, FieldChange>> };
+
+function bill(base: RawBill, { fields = {}, ...rest }: Change): RawBill {
+  const changed = structuredClone({ ...base, ...rest });
+  for (const [name, change] of Object.entries(fields)) {
+    const [text, clarity] = Array.isArray(change)
+      ? change
+      : [change, change === null ? "absent" : "clear"];
+    changed.fields[name as FieldName] = { text, clarity } as RawBill["fields"][FieldName];
+  }
+  return changed;
+}
+
+const TAX_INVOICE = bill(sampleRaw(), {
+  kind: "tax_invoice",
+  fields: {
+    docDate: "24/12/2569",
+    vendorName: "บริษัท ขายส่ง จำกัด",
+    vendorTaxId: "0107542000011",
+    docNumber: "INV-001",
+    subtotal: "1,200.00",
+    vat: "84.00",
+    total: "1,284.00",
+  },
+});
+const SLIP = bill(sampleRaw(), {
+  kind: "transfer_slip",
+  fields: {
+    docDate: "24 ธ.ค. 69",
+    vendorName: "ธนาคารตัวอย่าง",
+    payerName: "นาย มานะ ข***",
+    payeeName: "ร้านข้าวแกง",
+    slipRef: "REF123",
+    total: "500.00",
+  },
+});
+
+const taxInvoice = (change: Change = {}) => checkBill(bill(TAX_INVOICE, change), ctx);
+const slip = (change: Change = {}) => checkBill(bill(SLIP, change), ctx);
+
+test("a correct tax invoice is saved as it is", () => {
+  expect(taxInvoice()).toEqual({
+    status: "saved",
+    direction: "expense",
+    kind: "tax_invoice",
+    handwritten: false,
+    docDate: "2026-12-24",
+    vendorName: "บริษัท ขายส่ง จำกัด",
+    vendorTaxId: "0107542000011",
+    branch: null,
+    docNumber: "INV-001",
+    description: "อาหารกลางวัน",
+    category: "ค่าอาหาร",
+    subtotal: 120000,
+    discount: null,
+    vat: 8400,
+    wht: null,
+    total: 128400,
+    currency: "THB",
+    originalTotalText: null,
+    slipRef: null,
+    hasTaxInvoice: true,
+    doubts: [],
+  });
+});
+
+describe("total", () => {
+  test("must match the other amounts", () => {
+    expect(taxInvoice({ fields: { total: "1,384.00" } })).toMatchObject({
+      status: "needs_review",
+      total: 138400,
+      doubts: [{ field: "total", why: "sum_mismatch" }],
+    });
+  });
+
+  test.each([
+    ["1,285.00", "saved"],
+    ["1,285.01", "needs_review"],
+    ["1,283.00", "saved"],
+    ["1,282.99", "needs_review"],
+  ])("may be one baht off from rounding: %s is %s", (total, status) => {
+    expect(taxInvoice({ fields: { total } }).status).toBe(status);
+  });
+
+  test("counts discount and withholding, printed with or without a minus", () => {
+    for (const [discount, wht] of [
+      ["50.00", "30.00"],
+      ["-50.00", "-30.00"],
+    ]) {
+      expect(taxInvoice({ fields: { discount, wht, total: "1,204.00" } })).toMatchObject({
+        status: "saved",
+        discount: 5000,
+        wht: 3000,
+      });
+    }
+  });
+
+  test("is kept but flagged when unclear", () => {
+    expect(taxInvoice({ fields: { total: ["1,284.00", "unclear"] } })).toMatchObject({
+      status: "needs_review",
+      total: 128400,
+      doubts: [{ field: "total", why: "unclear" }],
+    });
+  });
+
+  test.each<[string, FieldChange]>([
+    ["absent", null],
+    ["not a number", "1,2?4.00"],
+    ["blank", "  "],
+    ["called absent although there is text", ["1,284.00", "absent"]],
+  ])("is asked for when %s", (_name, total) => {
+    expect(taxInvoice({ fields: { total } })).toMatchObject({
+      status: "incomplete",
+      total: null,
+      doubts: [{ field: "total", why: "missing" }],
+    });
+  });
+
+  test.each(["0.00", "-100.00"])("must be more than zero: %s", (total) => {
+    const checked = checkBill(bill(sampleRaw(), { fields: { docDate: "24/12/2569", total } }), ctx);
+    expect(checked).toMatchObject({
+      status: "needs_review",
+      doubts: [{ field: "total", why: "not_positive" }],
+    });
+  });
+
+  test("is not compared when another amount could not be read", () => {
+    const checked = checkBill(
+      bill(TAX_INVOICE, { kind: "receipt", fields: { discount: ["5?", "unclear"] } }),
+      ctx,
+    );
+    expect(checked).toMatchObject({ status: "saved", discount: null });
+  });
+});
+
+describe("prices that already include VAT", () => {
+  const included = (fields: Change["fields"]) =>
+    taxInvoice({
+      kind: "short_tax_invoice",
+      fields: { subtotal: "1,284.00", vat: "84.00", total: "1,284.00", ...fields },
+    });
+
+  test("are accepted, and the subtotal is stored before VAT", () => {
+    expect(included({})).toMatchObject({
+      status: "saved",
+      subtotal: 120000,
+      vat: 8400,
+      total: 128400,
+      hasTaxInvoice: false,
+    });
+  });
+
+  test("work with a discount", () => {
+    // 1,284 - 214 = 1,070, of which 70 is VAT
+    expect(included({ discount: "214.00", vat: "70.00", total: "1,070.00" })).toMatchObject({
+      status: "saved",
+      subtotal: 121400,
+      total: 107000,
+    });
+  });
+
+  test("do not hide a subtotal copied into the total", () => {
+    expect(taxInvoice({ fields: { total: "1,200.00" } })).toMatchObject({
+      status: "needs_review",
+      subtotal: 120000,
+      doubts: [{ field: "total", why: "sum_mismatch" }],
+    });
+  });
+});
+
+test("foreign money is asked for in baht", () => {
+  expect(taxInvoice({ currency: "usd" })).toMatchObject({
+    status: "incomplete",
+    currency: "USD",
+    originalTotalText: "1,284.00",
+    subtotal: null,
+    vat: null,
+    total: null,
+    doubts: [{ field: "currency", why: "foreign_currency" }],
+  });
+});
+
+test.each(["THB", "thb", "บาท", "฿", ""])("currency %j is baht", (currency) => {
+  expect(taxInvoice({ currency })).toMatchObject({ status: "saved", currency: "THB" });
+});
+
+describe("date", () => {
+  test.each<[string, FieldChange, string, string]>([
+    ["absent", null, "2026-12-24", "missing"],
+    ["unreadable", "24/1?/2569", "2026-12-24", "missing"],
+    ["unclear", ["23/12/2569", "unclear"], "2026-12-23", "unclear"],
+    ["tomorrow", "25/12/2569", "2026-12-25", "future_date"],
+    ["more than a year ago", "23/12/2568", "2025-12-23", "old_date"],
+  ])("%s is flagged", (_name, docDate, stored, why) => {
+    expect(taxInvoice({ fields: { docDate } })).toMatchObject({
+      status: "needs_review",
+      docDate: stored,
+      doubts: [{ field: "docDate", why }],
+    });
+  });
+
+  test("exactly one year ago is fine", () => {
+    expect(taxInvoice({ fields: { docDate: "24/12/2568" } }).status).toBe("saved");
+  });
+});
+
+describe("fields a tax invoice needs", () => {
+  test.each<[FieldName, FieldChange, string, unknown]>([
+    ["vendorTaxId", "0107542000012", "bad_tax_id", "0107542000012"],
+    ["vendorTaxId", "010754200001", "bad_tax_id", null],
+    ["vendorTaxId", null, "missing", null],
+    ["vendorTaxId", ["0107542000011", "unclear"], "unclear", "0107542000011"],
+    ["docNumber", ["INV-001", "unclear"], "unclear", "INV-001"],
+    ["docNumber", null, "missing", null],
+    ["vat", ["84.00", "unclear"], "unclear", 8400],
+    ["vat", null, "missing", null],
+  ])("%s %j is flagged as %s", (field, change, why, stored) => {
+    const checked = taxInvoice({ fields: { [field]: change } });
+    expect(checked.status).toBe("needs_review");
+    expect(checked.doubts).toContainEqual({ field, why });
+    expect(checked[field as "vat"]).toBe(stored);
+  });
+
+  test("are left blank without a warning on other documents", () => {
+    const checked = taxInvoice({
+      kind: "cash_bill",
+      fields: {
+        vendorName: ["ร้าน?", "unclear"],
+        docNumber: ["?1", "unclear"],
+        vendorTaxId: "0107542000012",
+        subtotal: null,
+        vat: null,
+      },
+    });
+    expect(checked).toMatchObject({
+      status: "saved",
+      vendorName: null,
+      docNumber: null,
+      vendorTaxId: null,
+      hasTaxInvoice: false,
+      doubts: [],
+    });
+  });
+});
+
+test("a tax ID is stored without dashes", () => {
+  expect(taxInvoice({ fields: { vendorTaxId: "0-1075-42000-01-1" } }).vendorTaxId).toBe(
+    "0107542000011",
+  );
+});
+
+describe("money in or out", () => {
+  test("a slip paid to the owner is income from the sender", () => {
+    expect(slip({ category: "ขายสินค้า", fields: { payeeName: "นาย สมชาย ใ***" } })).toMatchObject({
+      status: "saved",
+      direction: "income",
+      vendorName: "นาย มานะ ข***",
+      category: "ขายสินค้า",
+      slipRef: "REF123",
+      doubts: [],
+    });
+  });
+
+  test("a slip paid by the business is an expense to the receiver, not to the bank", () => {
+    expect(slip({ fields: { payerName: "บจก. กาแฟดี" } })).toMatchObject({
+      status: "saved",
+      direction: "expense",
+      vendorName: "ร้านข้าวแกง",
+      doubts: [],
+    });
+  });
+
+  test.each<[string, Change["fields"]]>([
+    ["neither side is the owner", {}],
+    ["both sides are the owner", { payerName: "บจก. กาแฟดี", payeeName: "นาย สมชาย ใ***" }],
+    ["no names are shown", { payerName: null, payeeName: null }],
+  ])("a slip is flagged when %s", (_name, fields) => {
+    expect(slip({ fields })).toMatchObject({
+      status: "needs_review",
+      direction: "expense",
+      doubts: [{ field: "direction", why: "unsure_direction" }],
+    });
+  });
+
+  test("a receipt from the owner's own shop is flagged", () => {
+    expect(taxInvoice({ fields: { vendorName: "บจก. กาแฟดี" } })).toMatchObject({
+      status: "needs_review",
+      direction: "expense",
+      doubts: [{ field: "direction", why: "unsure_direction" }],
+    });
+  });
+});
+
+describe("category", () => {
+  test.each([
+    ["ค่าเดินทาง", "ค่าเดินทาง"],
+    [" ค่าเดินทาง ", "ค่าเดินทาง"],
+    ["เสื้อผ้า", "อื่นๆ"],
+    ["ขายสินค้า", "อื่นๆ"], // belongs to income, but this is an expense
+  ])("%j becomes %j", (category, stored) => {
+    expect(taxInvoice({ category }).category).toBe(stored);
+  });
+});
+
+test("several problems are all reported", () => {
+  const checked = taxInvoice({ fields: { total: "1,384.00", docDate: null, docNumber: null } });
+  expect(checked.doubts).toEqual([
+    { field: "total", why: "sum_mismatch" },
+    { field: "docDate", why: "missing" },
+    { field: "docNumber", why: "missing" },
+  ]);
+});

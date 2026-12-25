@@ -1,0 +1,233 @@
+import { sameName } from "@/bill/names";
+import type { DocKind, FieldName, RawBill, ReadContext } from "@/bill/types";
+import { parseBaht, type Satang } from "@/lib/money";
+import { isValidThaiTaxId, normalizeTaxId } from "@/lib/tax-id";
+import { parseThaiDate, type IsoDate } from "@/lib/thai-date";
+
+const ROUNDING_TOLERANCE: Satang = 100;
+/** VAT is rounded once per bill or once per line, so it can be a few satang off. */
+const VAT_TOLERANCE: Satang = 5;
+const OTHER_CATEGORY = "อื่นๆ";
+const BAHT_NAMES = ["", "THB", "BAHT", "บาท", "฿"];
+
+export type Direction = "expense" | "income";
+export type BillStatus = "saved" | "needs_review" | "incomplete";
+
+export interface Doubt {
+  field: FieldName | "direction" | "currency";
+  why:
+    | "unclear"
+    | "missing"
+    | "sum_mismatch"
+    | "future_date"
+    | "old_date"
+    | "bad_tax_id"
+    | "not_positive"
+    | "foreign_currency"
+    | "unsure_direction";
+}
+
+export interface CheckedBill {
+  status: BillStatus;
+  direction: Direction;
+  kind: DocKind;
+  handwritten: boolean;
+  /** The day the bill was sent when the document shows no readable date. */
+  docDate: IsoDate;
+  /** The other party: the seller, or on a slip whoever is not the owner. */
+  vendorName: string | null;
+  vendorTaxId: string | null;
+  branch: string | null;
+  docNumber: string | null;
+  description: string;
+  category: string;
+  /** Before VAT, also when the document prints prices that include it. */
+  subtotal: Satang | null;
+  discount: Satang | null;
+  vat: Satang | null;
+  wht: Satang | null;
+  total: Satang | null;
+  currency: string;
+  /** The total as printed, only when it is not in baht. */
+  originalTotalText: string | null;
+  slipRef: string | null;
+  /** Whether this is a full tax invoice. A short one cannot be used to claim VAT back. */
+  hasTaxInvoice: boolean;
+  /** At most one per field. */
+  doubts: Doubt[];
+}
+
+/**
+ * Turns what the AI copied from a bill into values we can store, and flags
+ * whatever a person should look at. Doubtful key fields keep their value next
+ * to the warning. Other doubtful fields are left blank.
+ */
+export function checkBill(raw: RawBill, ctx: ReadContext): CheckedBill {
+  const doubts: Doubt[] = [];
+  const doubt = (field: Doubt["field"], why: Doubt["why"]) => {
+    if (!doubts.some((d) => d.field === field)) doubts.push({ field, why });
+  };
+
+  const isTaxInvoice = raw.kind === "tax_invoice";
+  const shown = (name: FieldName) => shownText(raw, name);
+  const clear = (name: FieldName) => (raw.fields[name].clarity === "clear" ? shown(name) : null);
+  /** For fields that must be right: keeps a doubtful value and says why. */
+  const key = <T>(name: FieldName, parse: (text: string) => T | null): T | null => {
+    const text = shown(name);
+    const value = text === null ? null : parse(text);
+    if (value === null) doubt(name, "missing");
+    return value;
+  };
+  const flagIfUnclear = (name: FieldName) => {
+    if (raw.fields[name].clarity === "unclear") doubt(name, "unclear");
+  };
+
+  const amounts = readAmounts();
+  const docDate = readDate();
+  const direction = readDirection();
+  const docNumber = isTaxInvoice ? key("docNumber", (text) => text) : clear("docNumber");
+  const vendorTaxId = readTaxId();
+  if (isTaxInvoice) {
+    flagIfUnclear("docNumber");
+    flagIfUnclear("vendorTaxId");
+  }
+
+  return {
+    status: amounts.total === null ? "incomplete" : doubts.length > 0 ? "needs_review" : "saved",
+    direction,
+    kind: raw.kind,
+    handwritten: raw.handwritten,
+    docDate,
+    vendorName: clear(otherParty(raw.kind, direction)),
+    vendorTaxId,
+    branch: clear("branch"),
+    docNumber,
+    description: raw.description.trim(),
+    category: pickCategory(raw.category, ctx.categories[direction]),
+    ...amounts,
+    slipRef: clear("slipRef"),
+    hasTaxInvoice: isTaxInvoice,
+    doubts,
+  };
+
+  function readAmounts() {
+    const code = raw.currency.trim().toUpperCase();
+    if (!BAHT_NAMES.includes(code)) {
+      doubt("currency", "foreign_currency");
+      return {
+        subtotal: null,
+        discount: null,
+        vat: null,
+        wht: null,
+        total: null,
+        currency: code,
+        originalTotalText: shown("total"),
+      };
+    }
+
+    const total = key("total", parseBaht);
+    const vat = isTaxInvoice ? key("vat", parseBaht) : optionalAmount("vat");
+    const discount = absolute(optionalAmount("discount"));
+    const wht = absolute(optionalAmount("wht"));
+    let subtotal = optionalAmount("subtotal");
+
+    if (total !== null && total <= 0) doubt("total", "not_positive");
+
+    // A part that is printed but unreadable would make a correct total look wrong.
+    const unreadable =
+      (vat === null && shown("vat") !== null) ||
+      (discount === null && shown("discount") !== null) ||
+      (wht === null && shown("wht") !== null);
+    if (total !== null && subtotal !== null && !unreadable) {
+      const net = subtotal - (discount ?? 0);
+      const beforeVat = net + (vat ?? 0) - (wht ?? 0);
+      if (vat !== null && includesVat(net, vat) && isClose(net - (wht ?? 0), total)) {
+        subtotal -= vat;
+      } else if (!isClose(beforeVat, total)) {
+        doubt("total", "sum_mismatch");
+      }
+    }
+    flagIfUnclear("total");
+    if (isTaxInvoice) flagIfUnclear("vat");
+
+    return { subtotal, discount, vat, wht, total, currency: "THB", originalTotalText: null };
+  }
+
+  function optionalAmount(name: FieldName): Satang | null {
+    const text = clear(name);
+    return text === null ? null : parseBaht(text);
+  }
+
+  function readDate(): IsoDate {
+    const date = key("docDate", (text) => parseThaiDate(text, ctx.today));
+    if (date === null) return ctx.today;
+    if (date > ctx.today) doubt("docDate", "future_date");
+    else if (date < oneYearBefore(ctx.today)) doubt("docDate", "old_date");
+    flagIfUnclear("docDate");
+    return date;
+  }
+
+  function readTaxId(): string | null {
+    if (!isTaxInvoice) {
+      const id = normalizeTaxId(clear("vendorTaxId") ?? "");
+      return id !== null && isValidThaiTaxId(id) ? id : null;
+    }
+    const text = key("vendorTaxId", (value) => value);
+    if (text === null) return null;
+    const id = normalizeTaxId(text);
+    if (id === null || !isValidThaiTaxId(id)) doubt("vendorTaxId", "bad_tax_id");
+    return id;
+  }
+
+  /** Expense unless a slip clearly shows money coming in. */
+  function readDirection(): Direction {
+    const isOwn = (name: FieldName) => {
+      const text = shown(name);
+      return text !== null && ctx.ownNames.some((own) => sameName(own, text));
+    };
+    if (raw.kind !== "transfer_slip") {
+      // The owner's own receipt may be a sale, which we would record the wrong way round.
+      if (isOwn("vendorName")) doubt("direction", "unsure_direction");
+      return "expense";
+    }
+    const received = isOwn("payeeName");
+    if (received === isOwn("payerName")) {
+      doubt("direction", "unsure_direction");
+      return "expense";
+    }
+    return received ? "income" : "expense";
+  }
+}
+
+function shownText(raw: RawBill, name: FieldName): string | null {
+  const { text, clarity } = raw.fields[name];
+  return clarity === "absent" ? null : text?.trim() || null;
+}
+
+/** On a slip the AI's vendorName is the bank that issued it. */
+function otherParty(kind: DocKind, direction: Direction): FieldName {
+  if (kind !== "transfer_slip") return "vendorName";
+  return direction === "income" ? "payerName" : "payeeName";
+}
+
+function pickCategory(category: string, allowed: string[]): string {
+  const name = category.trim();
+  return allowed.includes(name) ? name : OTHER_CATEGORY;
+}
+
+/** Whether `vat` is the 7% already inside `amount`, as shops usually print it. */
+function includesVat(amount: Satang, vat: Satang): boolean {
+  return vat > 0 && Math.abs((amount * 7) / 107 - vat) <= VAT_TOLERANCE;
+}
+
+function isClose(a: Satang, b: Satang): boolean {
+  return Math.abs(a - b) <= ROUNDING_TOLERANCE;
+}
+
+function absolute(amount: Satang | null): Satang | null {
+  return amount === null ? null : Math.abs(amount);
+}
+
+function oneYearBefore(date: IsoDate): IsoDate {
+  return `${Number(date.slice(0, 4)) - 1}${date.slice(4)}`;
+}

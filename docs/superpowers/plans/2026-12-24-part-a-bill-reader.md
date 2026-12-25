@@ -298,7 +298,7 @@ export interface CheckedBill {
 export function checkBill(raw: RawBill, ctx: ReadContext): CheckedBill;
 ```
 
-- [ ] **Step 1: Write the failing name tests**
+- [x] **Step 1: Write the failing name tests**
 
 ```ts
 test.each([
@@ -308,7 +308,7 @@ test.each([
 ])("sameName(%s, %s)", (a, b, want) => expect(sameName(a, b)).toBe(want));
 ```
 
-- [ ] **Step 2: Write the failing check tests.** Start from one valid tax invoice (subtotal 1,200.00, VAT 84.00, total 1,284.00, 24/12/2569, tax ID 0107542000011) and change one thing per test.
+- [x] **Step 2: Write the failing check tests.** Start from one valid tax invoice (subtotal 1,200.00, VAT 84.00, total 1,284.00, 24/12/2569, tax ID 0107542000011) and change one thing per test.
 
 | Change | Expected |
 |---|---|
@@ -329,11 +329,14 @@ test.each([
 | slip, neither matches | `expense`, `needs_review`, doubt direction `unsure_direction` |
 | category not in the list | `อื่นๆ` |
 | discount printed as −50.00 | discount 5000 |
+| subtotal 1,284.00 with VAT 84.00 inside it, total 1,284.00 | `saved`, subtotal stored as 120000 |
+| slip vendorName | the other party, never the bank |
+| slip where both sides are own names, or a receipt issued by an own name | `expense`, doubt direction `unsure_direction` |
 
-- [ ] **Step 3: Run both files.** Expected: FAIL, modules not found.
-- [ ] **Step 4: Implement.** `sameName`: drop titles and company words, strip mask characters (`*`, `x`, `X`, `.`), split on spaces; the first tokens must be equal and at least 2 characters, and each later token must be a prefix of its counterpart when both exist. `checkBill`: key fields are total, docDate and direction, plus vat, docNumber and vendorTaxId for `tax_invoice`. Check `subtotal − discount + vat − wht` against total only when subtotal is present, tolerance 100 satang. Old means more than 1 year before today. The category list depends on the direction.
-- [ ] **Step 5: Run `npm test`.** Expected: PASS.
-- [ ] **Step 6: Commit** `feat: check bills and flag doubtful fields`.
+- [x] **Step 3: Run both files.** Expected: FAIL, modules not found.
+- [x] **Step 4: Implement.** `sameName`: drop titles and company words, strip mask characters (`*`, `x`, `X`, `.`), split on spaces; the first tokens must be equal and at least 2 characters, and each later token must be a prefix of its counterpart when both exist. `checkBill`: key fields are total, docDate and direction, plus vat, docNumber and vendorTaxId for `tax_invoice`. Check `subtotal − discount + vat − wht` against total only when subtotal is present, tolerance 100 satang. Old means more than 1 year before today. The category list depends on the direction.
+- [x] **Step 5: Run `npm test`.** Expected: PASS.
+- [x] **Step 6: Commit** `feat: check bills and flag doubtful fields`.
 
 ### Task 6: Pipeline and cost
 
