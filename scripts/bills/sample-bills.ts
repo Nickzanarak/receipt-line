@@ -1,3 +1,4 @@
+import { DEFAULT_CATEGORIES } from "@/accounts/default-categories";
 import type { Doubt } from "@/bill/check-bill";
 import type { FieldName, RawBill, ReadContext } from "@/bill/types";
 import { FIELD_NAMES } from "@/bill/types";
@@ -11,24 +12,7 @@ export const SAMPLE_CONTEXT: ReadContext = {
   today: "2026-12-25",
   ownNames: ["ปกรณ์ แสงทอง", "บริษัท บ้านสวนกาแฟ จำกัด"],
   ownTaxIds: ["0990000000011"],
-  categories: {
-    expense: [
-      "วัตถุดิบ/สินค้าเพื่อขาย",
-      "เดินทางและน้ำมัน",
-      "อาหารและรับรอง",
-      "น้ำ-ไฟ-เน็ต-โทรศัพท์",
-      "ค่าเช่า",
-      "เงินเดือนและค่าจ้าง",
-      "ขนส่ง",
-      "โฆษณา",
-      "อุปกรณ์สำนักงาน",
-      "ซ่อมบำรุง",
-      "ซอฟต์แวร์",
-      "ภาษีและค่าธรรมเนียม",
-      "อื่นๆ",
-    ],
-    income: ["ขายสินค้า", "ค่าบริการ", "อื่นๆ"],
-  },
+  categories: DEFAULT_CATEGORIES,
 };
 
 export interface Item {

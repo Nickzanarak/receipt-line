@@ -1,10 +1,20 @@
-import { sql } from "drizzle-orm";
+import { getTableName, is, sql } from "drizzle-orm";
+import { PgTable } from "drizzle-orm/pg-core";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
+import { createInvite } from "@/accounts/invites";
+import { joinWaitingList, signUp } from "@/accounts/sign-up";
+import { findActor, sessionFor } from "@/auth/actor";
 import { databaseUrl, getDb } from "@/db/client";
 import * as schema from "@/db/schema";
 import { type Db, withScope } from "@/db/scope";
 import { serve } from "../../scripts/db/serve";
-import { addBusiness, createTestDb } from "../../tests/helpers/db";
+import {
+  addBusiness,
+  addFullBusiness,
+  createTestDb,
+  type TestDb,
+  typedExpense,
+} from "../../tests/helpers/db";
 
 test("only development falls back to the local database", () => {
   expect(databaseUrl({ NODE_ENV: "development" })).toContain("127.0.0.1");
@@ -14,11 +24,12 @@ test("only development falls back to the local database", () => {
 
 describe("over real connections", () => {
   const people: string[] = [];
+  let embedded: TestDb;
   let db: Db;
   let stop: () => Promise<void>;
 
   beforeAll(async () => {
-    const embedded = await createTestDb();
+    embedded = await createTestDb();
     for (let i = 0; i < 6; i++) people.push((await addBusiness(embedded, `shop-${i}`)).userId);
     const server = await serve(embedded.$client, 0);
     stop = server.stop;
@@ -50,5 +61,37 @@ describe("over real connections", () => {
       }),
     );
     expect(seen).toEqual(seen.map((_, i) => i));
+  });
+
+  // The driver used to look up our own types, such as a status, on another
+  // connection. With every connection waiting for that, nobody got an answer.
+  test("many people at once can read a column with a type of our own", async () => {
+    const actors = await Promise.all(people.map((userId) => findActor(db, userId)));
+    expect(actors.map((actor) => actor?.businessName)).toEqual(people.map((_, i) => `shop-${i}`));
+  });
+
+  test("somebody can wait, sign up with a double tap, and come in", async () => {
+    const identity = { channel: "line" as const, externalId: "U1", name: "มาลี" };
+    await joinWaitingList(db, identity, { name: "มาลี", contact: "081" });
+    const code = await createInvite(db);
+    const form = { code, name: "มาลี", businessName: "ร้านมาลี", vat: "yes", terms: "on", privacy: "on" };
+    const [first, second] = await Promise.all([signUp(db, identity, form), signUp(db, identity, form)]);
+    expect(first).toMatchObject({ ok: true });
+    expect(second).toEqual(first);
+    const session = await sessionFor(db, identity);
+    if (!("userId" in session)) throw new Error("not signed up");
+    expect(await findActor(db, session.userId)).toMatchObject({ businessName: "ร้านมาลี" });
+  });
+
+  test("every table reads the same as in the other tests, which use another driver", async () => {
+    const business = await addFullBusiness(embedded, "full");
+    await db.insert(schema.transactions).values(typedExpense(business));
+    const tables = Object.values(schema).filter((value) => is(value, PgTable)) as PgTable[];
+    expect(tables).toHaveLength(13);
+    for (const table of tables) {
+      const rows = await embedded.select().from(table);
+      expect(rows, getTableName(table)).not.toEqual([]);
+      expect(await db.select().from(table), getTableName(table)).toEqual(rows);
+    }
   });
 });

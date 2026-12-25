@@ -167,20 +167,23 @@ Indexes for reading: transactions by (business, `doc_date`), by (business, `slip
 - Test: beside each file in `src/accounts/`
 
 **Interfaces:**
-- Consumes: `withScope`, `readSession`, `createSession`
+- Consumes: `withScope`, `requireNewcomer`, `sessionCookie`
 - Produces: `signUp(db, identity, form): Promise<SignUpResult>` where a failure is `code_unknown`, `code_used` or `invalid`; `joinWaitingList(db, identity, form)`; `createInvite(db): Promise<string>`; `DEFAULT_CATEGORIES`
 
 **Decisions:**
 - Form: invite code, own name (as the bank shows it, used to match transfer slips), business name, type of business, registered for VAT or not, own tax ID (optional), and acceptance of the two policies. The policy texts come in F2; until then the pages say they are drafts.
+- The app may not insert people, businesses or memberships, nor read codes. Two database functions do it (`private.sign_up`, `private.join_waiting_list`), for the person whom `withScope` says is logging in.
 - One transaction: claim the code with a single `update … where used_at is null`, then create user, identity, business, membership, the 16 default categories from spec §15 and two consents. Any failure leaves nothing behind.
 - A repeated submit by someone who already has a business opens that business instead of failing.
 - Codes: 10 letters and digits from a cryptographic source, without the look-alikes `0 O 1 I L`. About 49 bits, so guessing is hopeless. Case and dashes do not matter when typing.
+- The waiting list needs a phone number or an email, because we cannot message somebody on LINE who has not added us.
+- The driver must not look up types by itself (`fetch_types: false`): it does so on a second connection while the first one waits, so a full pool would hang.
 - `npm run invites -- 5` prints new codes until the owner's page exists (E3).
 
-- [ ] **Step 1: Failing tests:** a good form creates all rows; a used and an unknown code create none; the same form twice gives one business; an error halfway leaves the code unused; the policies cannot be skipped; the waiting list accepts one person once; no default category is missing or doubled, and both lists contain `อื่นๆ`, which `checkBill` falls back to.
-- [ ] **Step 2: Run** them. Expected: FAIL.
-- [ ] **Step 3: Implement**, then try the pages in the browser against `db:dev`.
-- [ ] **Step 4: Run** all checks. Commit `feat: sign up with an invite code`.
+- [x] **Step 1: Failing tests:** a good form creates all rows; a used and an unknown code create none; the same form twice gives one business; an error halfway leaves the code unused; the policies cannot be skipped; the waiting list accepts one person once; no default category is missing or doubled, and both lists contain `อื่นๆ`, which `checkBill` falls back to.
+- [x] **Step 2: Run** them. Expected: FAIL.
+- [x] **Step 3: Implement**, then try the pages in the browser against `db:dev`.
+- [x] **Step 4: Run** all checks. Commit `feat: sign up with an invite code`.
 
 ### Task 5: Test environment (B5)
 

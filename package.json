@@ -14,7 +14,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --env-file-if-exists=.env.local node_modules/drizzle-kit/bin.cjs migrate",
     "db:dev": "tsx scripts/db/dev.ts",
-    "line:dev": "tsx scripts/line/dev.ts"
+    "line:dev": "tsx scripts/line/dev.ts",
+    "invites": "tsx --env-file-if-exists=.env.local scripts/invites.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
