@@ -1,0 +1,4 @@
+# private data and secrets
+private/
+.env*
+!.env.example
