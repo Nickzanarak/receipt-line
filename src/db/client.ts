@@ -2,6 +2,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "@/db/schema";
 import type { Db } from "@/db/scope";
+import type { Env } from "@/lib/env";
 
 /** Where `npm run db:dev` serves the database for development. */
 const DEV_URL = "postgres://postgres@127.0.0.1:54329/postgres";
@@ -14,7 +15,7 @@ export function getDb(): Db {
   return (kept.receiptDb ??= connect(databaseUrl(process.env)));
 }
 
-export function databaseUrl(env: { DATABASE_URL?: string; NODE_ENV?: string }): string {
+export function databaseUrl(env: Env): string {
   if (env.DATABASE_URL) return env.DATABASE_URL;
   if (env.NODE_ENV === "development") return DEV_URL;
   throw new Error("DATABASE_URL is not set");

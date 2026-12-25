@@ -59,6 +59,7 @@ const scopes = () =>
   [
     ["a person", { userId: own.userId }],
     ["a job for one business", { businessId: own.businessId }],
+    ["somebody logging in", { identity: { channel: "line", externalId: "own-user" } }],
   ] as [string, Scope][];
 
 describe("another customer's rows", () => {
@@ -116,7 +117,10 @@ describe("another customer's rows", () => {
     const { id } = await addTransaction(db, own);
     const move = sql`update transactions set business_id = ${other.businessId},
       category_id = ${other.expenseCategoryId} where id = ${id}`;
-    for (const [, scope] of scopes()) expect(await attempt(scope, move)).toBe(NOT_ALLOWED);
+    for (const [who, scope] of scopes()) {
+      // Somebody logging in does not even see it.
+      expect(await attempt(scope, move)).toEqual(who === "somebody logging in" ? [] : NOT_ALLOWED);
+    }
   });
 });
 
@@ -140,6 +144,12 @@ describe("our own rows", () => {
     expect(await readable({ businessId: own.businessId })).toEqual(
       names.filter((n) => !closed.includes(n)),
     );
+  });
+
+  test("of somebody logging in are only their login", async () => {
+    const scope: Scope = { identity: { channel: "line", externalId: "own-user" } };
+    expect(await readable(scope)).toEqual(["user_identities"]);
+    expect(await attempt(scope, sql`delete from user_identities`)).toBe(NOT_ALLOWED);
   });
 
   test.each(["a person", "a job for one business"])("can be added, changed and deleted by %s", async (who) => {
@@ -201,7 +211,11 @@ describe("our own rows", () => {
 
 describe("without saying who is asking", () => {
   test.each(["", "00000000-0000-0000-0000-000000000000"])("ID %j finds nothing", async (id) => {
-    for (const scope of [{ userId: id }, { businessId: id }]) {
+    for (const scope of [
+      { userId: id },
+      { businessId: id },
+      { identity: { channel: "line" as const, externalId: id } },
+    ]) {
       for (const name of names) {
         const rows = await attempt(scope, sql`select 1 from ${sql.identifier(name)}`);
         expect([[], NOT_ALLOWED], name).toContainEqual(rows);
@@ -227,9 +241,10 @@ describe("a scope", () => {
     query(
       db,
       sql`select current_user::text as role, coalesce(current_setting('app.user_id', true), '') as person,
-            coalesce(current_setting('app.business_id', true), '') as business`,
+            coalesce(current_setting('app.business_id', true), '') as business,
+            coalesce(current_setting('app.identity_id', true), '') as identity`,
     );
-  const nobody = [{ role: "postgres", person: "", business: "" }];
+  const nobody = [{ role: "postgres", person: "", business: "", identity: "" }];
 
   test("ends with its transaction, also after an error", async () => {
     for (const [, scope] of scopes()) {

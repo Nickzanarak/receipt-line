@@ -55,6 +55,17 @@ const only = (name: string, rows: SQL, action: "all" | "select" | "update" = "al
     withCheck: action === "select" ? undefined : rows,
   });
 
+/** A suspended account can look and download, but not add. */
+const notSuspended = (name: string, businessId: AnyPgColumn) =>
+  pgPolicy(name, {
+    as: "restrictive",
+    to: app,
+    for: "insert",
+    withCheck: sql`${businessId} in (select id from businesses where status = 'active')
+      and not exists (select 1 from users
+        where id = (select private.current_user_id()) and status <> 'active')`,
+  });
+
 const id = () => uuid().primaryKey().defaultRandom();
 const moment = () => timestamp({ withTimezone: true });
 const createdAt = () => moment().notNull().defaultNow();
@@ -94,6 +105,12 @@ export const userIdentities = pgTable(
     primaryKey({ name: "user_identities_pk", columns: [t.channel, t.externalId] }),
     index("user_identities_user_idx").on(t.userId),
     only("user_identities_my_own", isMe(t.userId)),
+    only(
+      "user_identities_logging_in",
+      sql`${t.channel}::text = current_setting('app.identity_channel', true)
+        and ${t.externalId} = current_setting('app.identity_id', true)`,
+      "select",
+    ),
     check("user_identities_not_web", sql`${t.channel} <> 'web'`),
   ],
 );
@@ -199,6 +216,7 @@ export const files = pgTable(
     unique("files_reference").on(t.businessId, t.id),
     index("files_sha256_idx").on(t.businessId, t.sha256),
     only("files_mine", isMine(t.businessId)),
+    notSuspended("files_not_suspended", t.businessId),
   ],
 );
 
@@ -273,6 +291,7 @@ export const transactions = pgTable(
       .on(t.deletedAt)
       .where(sql`${t.deletedAt} is not null`),
     only("transactions_mine", isMine(t.businessId)),
+    notSuspended("transactions_not_suspended", t.businessId),
   ],
 );
 

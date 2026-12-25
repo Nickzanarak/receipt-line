@@ -146,16 +146,19 @@ Indexes for reading: transactions by (business, `doc_date`), by (business, `slip
 
 **Decisions:**
 - Computer: LINE Login with `state`, `nonce` and PKCE (`S256`), kept in a signed cookie for 10 minutes. The code is exchanged at `https://api.line.me/oauth2/v2.1/token`.
-- Phone: the LIFF page sends `liff.getIDToken()` to our server. An expired one logs in again by itself.
+- Phone: the LIFF page (`/line`) sends `liff.getIDToken()` to our server. An expired one starts the page again once with a fresh token, because LINE does not support its ordinary login inside its app. In an ordinary browser the same link continues with the ordinary login.
 - Both end in the same check: `POST https://api.line.me/oauth2/v2.1/verify` with our own channel ID (and the `nonce` on a computer). LINE documents no HTTP status for its errors, so anything but a complete answer counts as a refusal.
 - Our cookie: signed with `SESSION_SECRET` (jose, HS256), `httpOnly`, `secure`, `sameSite=lax`, 30 days. It holds our user ID, or the LINE identity for someone who has not signed up yet. Membership and suspension are read from the database on every request.
 - `next` after login only accepts a path on our own site.
+- `scripts/line/stand-in.ts` answers in LINE's place, as strictly as LINE documents it: for the tests, and for trying the site with `npm run line:dev`. A server never uses it.
+- A suspended business or person cannot add entries or files: a policy in the database refuses it, whatever the code does.
+- `/app` is where the web app will live. Until part D it only shows the name of the business.
 - LINE only opens `https` addresses inside its app, so the live check with real accounts happens in Task 5. Here the tests answer in LINE's place.
 
-- [ ] **Step 1: Failing tests:** a bare LINE user ID is refused; a token for another channel, an expired token, a wrong `nonce` and a wrong `state` are refused; a changed cookie is refused; `next=https://evil.example` goes home; a known person reaches their business; an unknown one goes to sign-up; a suspended business can read but not add; logging out ends the session.
-- [ ] **Step 2: Run** them. Expected: FAIL.
-- [ ] **Step 3: Implement**, with policies for the identity scope in a new migration.
-- [ ] **Step 4: Run** all checks. Commit `feat: log in with LINE`.
+- [x] **Step 1: Failing tests:** a bare LINE user ID is refused; a token for another channel, an expired token, a wrong `nonce` and a wrong `state` are refused; a changed cookie is refused; `next=https://evil.example` goes home; a known person reaches their business; an unknown one goes to sign-up; a suspended business can read but not add; logging out ends the session.
+- [x] **Step 2: Run** them. Expected: FAIL.
+- [x] **Step 3: Implement**, with policies for the identity scope in a new migration.
+- [x] **Step 4: Run** all checks. Commit `feat: log in with LINE`.
 
 ### Task 4: Sign-up and invite codes (B4)
 

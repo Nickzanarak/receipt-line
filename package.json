@@ -13,12 +13,15 @@
     "bills:measure": "tsx --env-file-if-exists=.env.local scripts/bills/measure.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --env-file-if-exists=.env.local node_modules/drizzle-kit/bin.cjs migrate",
-    "db:dev": "tsx scripts/db/dev.ts"
+    "db:dev": "tsx scripts/db/dev.ts",
+    "line:dev": "tsx scripts/line/dev.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
+    "@line/liff": "^2.32.1",
     "drizzle-orm": "^0.45.4",
     "heic-convert": "^2.1.0",
+    "jose": "^6.3.1",
     "next": "16.5.3",
     "openai": "^7.82.1",
     "pdf-lib": "^1.17.1",
