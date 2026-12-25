@@ -17,6 +17,10 @@ test.each([
   ["MR. SOMCHAI J***", "Somchai Jaidee", true],
   ["Coffee Dee Co., Ltd.", "COFFEE DEE", true],
   ["SOMCHAI XXXXX", "Somchai Jaidee", true],
+  // the AI sometimes adds a letter in front of the marks: "แ***" becomes "แก***"
+  ["นาย ปกรณ์ แก***", "ปกรณ์ แสงทอง", true],
+  ["MR. SOMCHAI JXXX", "Somchai Jaidee", true],
+  ["นาย ปกรณ์ แก", "ปกรณ์ แสงทอง", false],
   // not enough to go on
   ["นาย ส***", "สมชาย ใจดี", false],
   ["*** ใจดี", "สมชาย ใจดี", false],

@@ -209,7 +209,7 @@ function shopReceipt(i: number, random: Random): Draft {
       vat: vat === null ? null : formatBaht(vat),
       total: formatBaht(total),
     }),
-    truth: truth({ total, docDate: iso, vendorTaxId: taxId, vat }),
+    truth: truth({ total, docDate: iso, vendorName: paper.vendor, vendorTaxId: taxId, vat }),
   };
 }
 
@@ -251,7 +251,7 @@ function restaurant(i: number, random: Random): Draft {
       vat: formatBaht(vat),
       total: formatBaht(total),
     }),
-    truth: truth({ total, docDate: iso, vendorTaxId: taxId, vat }),
+    truth: truth({ total, docDate: iso, vendorName: paper.vendor, vendorTaxId: taxId, vat }),
   };
 }
 
@@ -303,7 +303,14 @@ function taxInvoice(i: number, random: Random): Draft {
       wht: withheld ? formatBaht(wht) : null,
       total: formatBaht(total),
     }),
-    truth: truth({ total, docDate: iso, vendorTaxId: taxId, vat, docNumber: paper.docNumber }),
+    truth: truth({
+      total,
+      docDate: iso,
+      vendorName: paper.vendor,
+      vendorTaxId: taxId,
+      docNumber: paper.docNumber,
+      vat,
+    }),
   };
 }
 
@@ -338,6 +345,7 @@ function transferSlip(i: number, random: Random): Draft {
       total: satang,
       docDate: iso,
       direction: kind === "income" ? "income" : "expense",
+      vendorName: kind === "income" ? slip.from : slip.to,
     }),
     doubts: kind === "strangers" ? [{ field: "direction", why: "unsure_direction" }] : [],
   };
@@ -382,7 +390,7 @@ function handwritten(i: number, random: Random): Draft {
   return {
     page: { layout: "cash_bill", papers: [paper] },
     raw: perfectAnswer("cash_bill", { ...paperFields(paper), total }, { handwritten: true }),
-    truth: truth({ total: bought.sum, docDate: iso }),
+    truth: truth({ total: bought.sum, docDate: iso, vendorName: paper.vendor }),
   };
 }
 
@@ -439,7 +447,7 @@ function special(i: number, random: Random): Draft {
           { ...paperFields(usd), total: "USD 24.00" },
           { currency: "USD" },
         ),
-        truth: truth({ total: null, docDate: "2026-12-12" }),
+        truth: truth({ total: null, docDate: "2026-12-12", vendorName: usd.vendor }),
         doubts: [{ field: "currency", why: "foreign_currency" }],
       };
     }
@@ -553,7 +561,9 @@ function randomDate(random: Random, style: DateStyle): { iso: IsoDate; text: str
   return { iso, text };
 }
 
-function truth(known: Partial<Truth> & Pick<Truth, "total" | "docDate">): Truth {
+function truth(
+  known: Partial<Truth> & Pick<Truth, "total" | "docDate" | "vendorName">,
+): Truth {
   return { direction: "expense", vendorTaxId: null, docNumber: null, vat: null, ...known };
 }
 

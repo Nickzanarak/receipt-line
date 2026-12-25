@@ -38,6 +38,7 @@ test("a perfect run passes with full marks", () => {
     docDate: { right: 56, of: 56 },
     direction: { right: 56, of: 56 },
     docNumber: { right: 13, of: 13 },
+    vendorName: { right: 56, of: 56 },
     wrongTotalNoWarning: [],
     needlessWarnings: [],
     failed: [],
@@ -89,6 +90,23 @@ describe("a wrong total", () => {
     expect(score.total.right).toBe(55);
     expect(score.wrongTotalNoWarning).toEqual([]);
   });
+});
+
+test.each([
+  ["บริษัท เมฆขาวซัพพลาย จำกัด", 56],
+  ["บริษัทเมฆขาวซัพพลาย จำกัด", 56], // spacing does not matter
+  ["บริษัท เมมขาวซัพพลาย จำกัด", 55],
+  [null, 55],
+])("the seller on tax_invoice-01 read as %j gives %i right", (vendorName, right) => {
+  expect(change("tax_invoice-01.jpg", { vendorName }).vendorName).toEqual({ right, of: 56 });
+});
+
+test.each([
+  ["ร้านป้าแจ๋ว", 56],
+  ["ป้าแจ๋ว", 56], // the form prints "ร้าน" in front of the name
+  ["ร้าน ร้านป้าแจ๋ว", 55],
+])("the seller on handwritten-01 read as %j gives %i right", (vendorName, right) => {
+  expect(change("handwritten-01.jpg", { vendorName }).vendorName).toEqual({ right, of: 56 });
 });
 
 test("a correct bill that is flagged anyway counts as a needless warning", () => {

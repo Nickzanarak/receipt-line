@@ -379,8 +379,8 @@ Revised 2026-12-25: the owner has no real bills and chose invented ones, with re
 - [x] **Step 2: Draw them** to `private/sample-bills/` (ignored by Git) and look at them.
 - [x] **Step 3: Scoring, test first.** A wrong total with a doubt on `total`, or left blank, counts as warned. Any other wrong total is listed in `wrongTotalNoWarning`.
 - [x] **Step 4: `npm run bills:measure`** prints an estimate and stops unless `--yes` is present. Models without a key are skipped.
-- [ ] **Step 5 (needs the owner's API key):** `--limit 1 --yes` per provider. Open questions: does `glm-4.6v-flashx` exist under that ID and accept images, does Gemini accept `max_completion_tokens`, does `gpt-6-luna` accept `reasoning_effort: none`. If a Gemini or GLM model wins, add PDF-to-image conversion first.
-- [ ] **Step 6 (spends the owner's credit, ask first):** run the tune set, adjust `prompt.ts` and rules only from tune mistakes, and repeat until it stops improving.
+- [ ] **Step 5 (needs the owner's API key; done for OpenAI, `reasoning_effort: none` works):** `--limit 1 --yes` per provider. Open questions: does `glm-4.6v-flashx` exist under that ID and accept images, does Gemini accept `max_completion_tokens`, does `gpt-6-luna` accept `reasoning_effort: none`. If a Gemini or GLM model wins, add PDF-to-image conversion first.
+- [x] **Step 6 (spends the owner's credit, ask first; done for `gpt-6-luna` on 25 Dec 2026):** run the tune set, adjust `prompt.ts` and rules only from tune mistakes, and repeat until it stops improving.
 - [ ] **Step 7:** run the holdout set once per model. Gate: total and date correct on at least 95%, `wrongTotalNoWarning` empty, p95 under 40 seconds. Report handwritten separately, with cost per 100 bills. The owner picks the model.
 - [ ] **Step 8: Commit** the tuned prompt and the chosen `BILL_MODEL` in `.env.example`.
 - [ ] **Later, during live trial use:** compare what customers correct with what the AI read. Handwriting here comes from fonts and is easier than real handwriting.

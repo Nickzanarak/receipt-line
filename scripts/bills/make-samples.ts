@@ -6,26 +6,29 @@ import { billHtml } from "./bill-html";
 import { sampleBills, type SampleBill } from "./sample-bills";
 
 const FOLDER = path.resolve("private/sample-bills");
-const TABS = 4;
+/** Separate browsers, because tabs of one browser take turns drawing. */
+const BROWSERS = 5;
+/** Gives pictures about as large as a phone photo or a saved bank slip. */
+const PIXEL_RATIO = 2;
 
 /** Draws the sample bills with the Edge or Chrome already on this computer. */
 async function main() {
   await mkdir(FOLDER, { recursive: true });
-  const browser = await openBrowser();
-  try {
-    const waiting = sampleBills();
-    const labels = waiting.map(({ label }) => label);
-    const drawAll = async () => {
+  const waiting = sampleBills();
+  const labels = waiting.map(({ label }) => label);
+  const drawAll = async () => {
+    const browser = await openBrowser();
+    try {
       for (let bill = waiting.shift(); bill; bill = waiting.shift()) {
         await writeFile(path.join(FOLDER, bill.label.file), await draw(browser, bill));
       }
-    };
-    await Promise.all(Array.from({ length: TABS }, drawAll));
-    await writeFile(path.join(FOLDER, "labels.json"), JSON.stringify(labels, null, 2));
-    console.log(`สร้างบิลจำลอง ${labels.length} ใบไว้ที่ ${FOLDER}`);
-  } finally {
-    await browser.close();
-  }
+    } finally {
+      await browser.close();
+    }
+  };
+  await Promise.all(Array.from({ length: BROWSERS }, drawAll));
+  await writeFile(path.join(FOLDER, "labels.json"), JSON.stringify(labels, null, 2));
+  console.log(`สร้างบิลจำลอง ${labels.length} ใบไว้ที่ ${FOLDER}`);
 }
 
 async function openBrowser(): Promise<Browser> {
@@ -33,7 +36,7 @@ async function openBrowser(): Promise<Browser> {
 }
 
 async function draw(browser: Browser, bill: SampleBill): Promise<Uint8Array> {
-  const page = await browser.newPage({ viewport: { width: 1400, height: 1000 } });
+  const page = await browser.newPage({ viewport: { width: 1400, height: 1000 }, deviceScaleFactor: PIXEL_RATIO });
   try {
     await page.setContent(billHtml(bill));
     await page.evaluate(() => document.fonts.ready);

@@ -12,7 +12,7 @@ export type Group =
 /** The right answers for one bill. Null means the bill does not show it, or that we do not score it. */
 export type Truth = Pick<
   CheckedBill,
-  "total" | "docDate" | "direction" | "vendorTaxId" | "docNumber" | "vat"
+  "total" | "docDate" | "direction" | "vendorName" | "vendorTaxId" | "docNumber" | "vat"
 >;
 
 export interface Label {

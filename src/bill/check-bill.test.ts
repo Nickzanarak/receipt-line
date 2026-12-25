@@ -279,6 +279,14 @@ describe("fields a tax invoice needs", () => {
   });
 });
 
+test.each([
+  ["ร้าน ร้านป้าแจ๋ว", "ร้านป้าแจ๋ว"],
+  ["ร้านป้าแจ๋ว", "ร้านป้าแจ๋ว"],
+  ["ร้าน ป้าแจ๋ว", "ร้าน ป้าแจ๋ว"],
+])("the form's own ร้าน is dropped when the name has one: %s", (vendorName, stored) => {
+  expect(taxInvoice({ fields: { vendorName } }).vendorName).toBe(stored);
+});
+
 test("a tax ID is stored without dashes", () => {
   expect(taxInvoice({ fields: { vendorTaxId: "0-1075-42000-01-1" } }).vendorTaxId).toBe(
     "0107542000011",
@@ -304,6 +312,17 @@ describe("money in or out", () => {
       vendorName: "ร้านข้าวแกง",
       doubts: [],
     });
+  });
+
+  test("a name the bank hides part of is kept even when the AI calls it unclear", () => {
+    const fields: Change["fields"] = {
+      payerName: "บจก. กาแฟดี",
+      payeeName: ["น.ส. ชูใจ ร***", "unclear"],
+    };
+    expect(slip({ fields }).vendorName).toBe("น.ส. ชูใจ ร***");
+    expect(slip({ fields: { ...fields, payeeName: ["น.ส. ชูใจ ร?", "unclear"] } }).vendorName).toBe(
+      null,
+    );
   });
 
   test.each<[string, Change["fields"]]>([

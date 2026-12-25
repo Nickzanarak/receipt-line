@@ -1,4 +1,4 @@
-import { sameName } from "@/bill/names";
+import { hasHiddenPart, sameName } from "@/bill/names";
 import type { DocKind, FieldName, RawBill, ReadContext } from "@/bill/types";
 import { parseBaht, type Satang } from "@/lib/money";
 import { isValidThaiTaxId, normalizeTaxId } from "@/lib/tax-id";
@@ -98,7 +98,7 @@ export function checkBill(raw: RawBill, ctx: ReadContext): CheckedBill {
     kind: raw.kind,
     handwritten: raw.handwritten,
     docDate,
-    vendorName: clear(otherParty(raw.kind, direction)),
+    vendorName: partyName(otherParty(raw.kind, direction)),
     vendorTaxId,
     branch: clear("branch"),
     docNumber,
@@ -154,6 +154,14 @@ export function checkBill(raw: RawBill, ctx: ReadContext): CheckedBill {
     if (isTaxInvoice) flagIfUnclear("vat");
 
     return { subtotal, discount, vat, wht, total, currency: "THB", originalTotalText: null };
+  }
+
+  function partyName(name: FieldName): string | null {
+    const text = shown(name);
+    // The AI may call a name unclear only because the bank hides part of it.
+    const value = text !== null && hasHiddenPart(text) ? text : clear(name);
+    // Cash bill forms print "ร้าน" in front of the name.
+    return value?.replace(/^ร้าน\s+(?=ร้าน)/, "") ?? null;
   }
 
   function optionalAmount(name: FieldName): Satang | null {

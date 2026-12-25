@@ -33,6 +33,7 @@ const SCORED: (keyof Truth)[] = [
   "total",
   "docDate",
   "direction",
+  "vendorName",
   "vendorTaxId",
   "docNumber",
   "vat",
@@ -49,6 +50,7 @@ export function scoreRun(labels: Label[], results: Map<string, ReadResult>): Sco
     total: tally(),
     docDate: tally(),
     direction: tally(),
+    vendorName: tally(),
     vendorTaxId: tally(),
     docNumber: tally(),
     vat: tally(),
@@ -86,7 +88,11 @@ export function scoreRun(labels: Label[], results: Map<string, ReadResult>): Sco
     const bill = result.ok ? result.bill : null;
     const wrong = SCORED.filter((name) => {
       if (truth[name] === null && !NULL_COUNTS.includes(name)) return false;
-      const right = bill !== null && bill[name] === truth[name];
+      const right =
+        bill !== null &&
+        (name === "vendorName"
+          ? plainName(bill.vendorName) === plainName(truth.vendorName)
+          : bill[name] === truth[name]);
       count(score[name], right);
       return !right;
     });
@@ -122,6 +128,11 @@ export function passes({ total, docDate, wrongTotalNoWarning, p95Ms }: Score): b
 function count(tally: Tally, right: boolean): void {
   tally.of++;
   if (right) tally.right++;
+}
+
+/** Ignores spacing, and one "ร้าน" because cash bill forms print it before the name. */
+function plainName(name: string | null): string | null {
+  return name && name.replace(/\s/g, "").replace(/^ร้าน/, "");
 }
 
 /** Nearest rank, on a sorted list. */

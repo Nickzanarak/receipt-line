@@ -3,7 +3,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { readBill } from "@/bill/read-bill";
 import { createBillReader } from "@/bill/readers";
-import type { BillReader } from "@/bill/types";
+import type { BillReader, RawBill } from "@/bill/types";
 import type { Label } from "./label";
 import { estimateUsd, runAll } from "./run-model";
 import { SAMPLE_CONTEXT } from "./sample-bills";
@@ -54,12 +54,23 @@ async function main() {
   await mkdir(REPORTS, { recursive: true });
   const startedAt = new Date().toISOString().slice(0, 19).replaceAll(":", "-");
   for (const { model, reader } of ready) {
+    const copied = new Map<string, RawBill>();
     const results = await runAll(labels, async (file) =>
-      readBill(await readFile(path.join(BILLS, file)), SAMPLE_CONTEXT, reader),
+      readBill(await readFile(path.join(BILLS, file)), SAMPLE_CONTEXT, {
+        async read(prepared, ctx) {
+          const answer = await reader.read(prepared, ctx);
+          copied.set(file, answer.raw);
+          return answer;
+        },
+      }),
     );
     const score = scoreRun(labels, results);
     const report = path.join(REPORTS, `${startedAt}-${model}-${options.set}.json`);
-    const bills = labels.map((label) => ({ label, result: results.get(label.file) }));
+    const bills = labels.map((label) => ({
+      label,
+      copied: copied.get(label.file),
+      result: results.get(label.file),
+    }));
     await writeFile(report, JSON.stringify({ model, options, score, bills }, null, 2));
     print(model, score);
     console.log(`  รายละเอียด: ${report}`);
@@ -78,7 +89,7 @@ function print(model: string, score: Score): void {
   console.log(`
 ${model}: ${passes(score) ? "ผ่านเกณฑ์" : "ไม่ผ่านเกณฑ์"}
   ยอดเงินถูก ${share(score.total)}  วันที่ถูก ${share(score.docDate)}  รับ/จ่ายถูก ${share(score.direction)}
-  เลขภาษีถูก ${share(score.vendorTaxId)}  เลขที่เอกสารถูก ${share(score.docNumber)}  VAT ถูก ${share(score.vat)}
+  ชื่อร้านถูก ${share(score.vendorName)}  เลขภาษีถูก ${share(score.vendorTaxId)}  เลขที่เอกสารถูก ${share(score.docNumber)}  VAT ถูก ${share(score.vat)}
   แยกตามชนิด: ${Object.entries(score.totalByGroup)
     .map(([group, tally]) => `${group} ${share(tally)}`)
     .join(", ")}
