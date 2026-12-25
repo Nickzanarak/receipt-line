@@ -175,7 +175,7 @@ Revised 2026-12-25: the owner wants the cheapest model that is accurate enough, 
 **Files:**
 - Create: `src/bill/types.ts`, `src/bill/prompt.ts`, `src/bill/readers/{attempts,claude,chat-completions,index}.ts`
 - Modify: `.env.example`
-- Test: `src/bill/readers/claude.test.ts`, `src/bill/readers/chat-completions.test.ts`, `src/bill/readers/index.test.ts`
+- Test: `src/bill/readers/claude.test.ts`, `src/bill/readers/chat-completions.test.ts`, `src/bill/readers/index.test.ts`, `src/bill/readers/attempts.test.ts`
 
 **Interfaces:**
 - Consumes: `PreparedFile` (Task 3), `IsoDate` (Task 2)
@@ -222,7 +222,7 @@ export function createBillReader(opts: {
 | `gemini-` | `GEMINI_API_KEY` | `https://generativelanguage.googleapis.com/v1beta/openai/` | strict `json_schema`; `none` becomes `minimal` (Gemini 3 cannot switch thinking off); PDF not documented |
 | `glm-` | `ZAI_API_KEY` | `https://api.z.ai/api/paas/v4/` | no schema support documented: the schema goes in the prompt; `thinking` is `disabled` for `none`, else `enabled`; PDF not documented |
 
-- [ ] **Step 1: Write the failing tests.** Use the real SDK clients with a scripted `fetch`, so the assertions are on what would go over the wire.
+- [x] **Step 1: Write the failing tests.** Use the real SDK clients with a scripted `fetch`, so the assertions are on what would go over the wire.
 
 | Test | Assertion |
 |---|---|
@@ -242,8 +242,8 @@ export function createBillReader(opts: {
 | missing key; unknown prefix | `createBillReader` throws and names the missing setting or the model |
 | error text | `BillReadError.message` holds the model, code and HTTP status only, never the response body |
 
-- [ ] **Step 2: Run the files.** Expected: FAIL, modules not found.
-- [ ] **Step 3: Write `prompt.ts`** with this starting text (tuned later in Task 7, only against the tune set):
+- [x] **Step 2: Run the files.** Expected: FAIL, modules not found.
+- [x] **Step 3: Write `prompt.ts`** with this starting text (tuned later in Task 7, only against the tune set):
 
 ```text
 You transcribe one Thai financial document for bookkeeping.
@@ -263,9 +263,9 @@ Rules
 - category is one name copied from the list in the message.
 ```
 
-- [ ] **Step 4: Implement.** All providers share one path in `attempts.ts`: check the stop reason, take the text, cut from the first `{` to the last `}`, `JSON.parse`, validate with `RawBillSchema`. Claude uses `client.beta.messages.create` with `betaZodOutputFormat`, not `parse()`, so usage is kept when the JSON is bad.
-- [ ] **Step 5: Run `npm test`, `npm run typecheck`, `npm run lint`.** Expected: PASS.
-- [ ] **Step 6: Commit** `feat: read bills with a switchable AI provider`.
+- [x] **Step 4: Implement.** All providers share one path in `attempts.ts`: check the stop reason, take the text, cut from the first `{` to the last `}`, `JSON.parse`, validate with `RawBillSchema`. Claude uses `client.beta.messages.create` with `betaZodOutputFormat`, not `parse()`, so usage is kept when the JSON is bad.
+- [x] **Step 5: Run `npm test`, `npm run typecheck`, `npm run lint`.** Expected: PASS.
+- [x] **Step 6: Commit** `feat: read bills with a switchable AI provider`.
 
 ### Task 5: Bill checks
 
