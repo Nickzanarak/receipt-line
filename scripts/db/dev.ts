@@ -1,9 +1,9 @@
 import { mkdir } from "node:fs/promises";
 import { createServer } from "node:net";
 import { PGlite } from "@electric-sql/pglite";
-import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
+import { serve } from "./serve";
 
 // A database for development on this computer: no Docker, no account, made-up
 // data only. Delete the folder to start over.
@@ -22,8 +22,7 @@ async function main() {
   const client = await PGlite.create(FOLDER);
   await migrate(drizzle(client), { migrationsFolder: "src/db/migrations" });
 
-  const server = new PGLiteSocketServer({ db: client, host: HOST, port: PORT, maxConnections: 20 });
-  await server.start();
+  const server = await serve(client, PORT);
   console.log(`ฐานข้อมูลพร้อมใช้ที่ postgres://postgres@${HOST}:${PORT}/postgres (กด Ctrl+C เพื่อปิด)`);
 
   const stop = async () => {

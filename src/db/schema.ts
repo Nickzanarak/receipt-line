@@ -1,5 +1,6 @@
-import { sql } from "drizzle-orm";
+import { type SQL, sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   boolean,
   check,
   date,
@@ -9,6 +10,8 @@ import {
   jsonb,
   numeric,
   pgEnum,
+  pgPolicy,
+  pgRole,
   pgTable,
   primaryKey,
   smallint,
@@ -24,6 +27,10 @@ import { satang } from "@/db/satang";
 // Rules that must never break are written here, not only in the code that
 // writes the rows. References between tables of a customer include the business,
 // so that a row can never point into the data of another one.
+//
+// Every table has policies, or is closed. They apply to the role "app", which
+// withScope uses for every query. What that role may do with a table at all is
+// granted in the migrations.
 
 /** Where something came from. Telegram and Discord join in phase 2. */
 export const channel = pgEnum("channel", ["line", "web"]);
@@ -35,17 +42,42 @@ export const documentKind = pgEnum("document_kind", RawBillSchema.shape.kind.enu
 export const eventStatus = pgEnum("event_status", ["pending", "done", "failed"]);
 export const policyDocument = pgEnum("policy_document", ["privacy", "terms"]);
 
+const app = pgRole("app").existing();
+const isMe = (id: AnyPgColumn) => sql`${id} = (select private.current_user_id())`;
+const isMine = (businessId: AnyPgColumn) =>
+  sql`${businessId} in (select private.allowed_business_ids())`;
+/** Applies to the row as it is and as it would become. */
+const only = (name: string, rows: SQL, action: "all" | "select" | "update" = "all") =>
+  pgPolicy(name, {
+    to: app,
+    for: action,
+    using: rows,
+    withCheck: action === "select" ? undefined : rows,
+  });
+
 const id = () => uuid().primaryKey().defaultRandom();
 const moment = () => timestamp({ withTimezone: true });
 const createdAt = () => moment().notNull().defaultNow();
 
-export const users = pgTable("users", {
-  id: id(),
-  /** As their bank shows it: used to tell money in from money out on slips. */
-  name: text().notNull(),
-  status: accountStatus().notNull().default("active"),
-  createdAt: createdAt(),
-});
+export const users = pgTable(
+  "users",
+  {
+    id: id(),
+    /** As their bank shows it: used to tell money in from money out on slips. */
+    name: text().notNull(),
+    status: accountStatus().notNull().default("active"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    // Memberships are filtered too, so these are the people of our own business.
+    only(
+      "users_same_business",
+      sql`${isMe(t.id)} or ${t.id} in (select user_id from memberships)`,
+      "select",
+    ),
+    only("users_myself", isMe(t.id), "update"),
+  ],
+);
 
 /** How a person is known in each chat app. */
 export const userIdentities = pgTable(
@@ -61,6 +93,7 @@ export const userIdentities = pgTable(
   (t) => [
     primaryKey({ name: "user_identities_pk", columns: [t.channel, t.externalId] }),
     index("user_identities_user_idx").on(t.userId),
+    only("user_identities_my_own", isMe(t.userId)),
     check("user_identities_not_web", sql`${t.channel} <> 'web'`),
   ],
 );
@@ -81,6 +114,7 @@ export const businesses = pgTable(
   (t) => [
     check("businesses_tax_id_digits", sql`${t.taxId} ~ '^[0-9]{13}$'`),
     check("businesses_quota_not_negative", sql`${t.monthlyQuota} >= 0`),
+    only("businesses_mine", isMine(t.id)),
   ],
 );
 
@@ -100,6 +134,7 @@ export const memberships = pgTable(
     primaryKey({ name: "memberships_pk", columns: [t.businessId, t.userId] }),
     // Phase 1 only. Drop this when one person can have several businesses.
     unique("memberships_one_per_user").on(t.userId),
+    only("memberships_mine", isMine(t.businessId)),
   ],
 );
 
@@ -128,7 +163,7 @@ export const invites = pgTable(
     check("invites_used_needs_code", sql`${t.usedAt} is null or ${t.code} is not null`),
     check("invites_business_needs_used", sql`${t.businessId} is null or ${t.usedAt} is not null`),
   ],
-);
+).enableRLS();
 
 export const categories = pgTable(
   "categories",
@@ -144,6 +179,7 @@ export const categories = pgTable(
     unique("categories_name_unique").on(t.businessId, t.direction, t.name),
     // What transactions refer to.
     unique("categories_reference").on(t.businessId, t.direction, t.id),
+    only("categories_mine", isMine(t.businessId)),
   ],
 );
 
@@ -162,6 +198,7 @@ export const files = pgTable(
   (t) => [
     unique("files_reference").on(t.businessId, t.id),
     index("files_sha256_idx").on(t.businessId, t.sha256),
+    only("files_mine", isMine(t.businessId)),
   ],
 );
 
@@ -235,6 +272,7 @@ export const transactions = pgTable(
     index("transactions_deleted_at_idx")
       .on(t.deletedAt)
       .where(sql`${t.deletedAt} is not null`),
+    only("transactions_mine", isMine(t.businessId)),
   ],
 );
 
@@ -256,6 +294,7 @@ export const channelMessages = pgTable(
       foreignColumns: [transactions.businessId, transactions.id],
     }).onDelete("cascade"),
     index("channel_messages_transaction_idx").on(t.businessId, t.transactionId),
+    only("channel_messages_mine", isMine(t.businessId)),
   ],
 );
 
@@ -286,7 +325,7 @@ export const inboundEvents = pgTable(
       .on(t.createdAt)
       .where(sql`${t.status} = 'pending'`),
   ],
-);
+).enableRLS();
 
 /** What each call to the AI cost. Stays, without a name, when a customer leaves. */
 export const aiUsage = pgTable(
@@ -307,6 +346,7 @@ export const aiUsage = pgTable(
   (t) => [
     index("ai_usage_business_idx").on(t.businessId, t.createdAt),
     index("ai_usage_created_at_idx").on(t.createdAt),
+    only("ai_usage_mine", isMine(t.businessId)),
   ],
 );
 
@@ -331,6 +371,7 @@ export const auditLog = pgTable(
       foreignColumns: [transactions.businessId, transactions.id],
     }).onDelete("cascade"),
     index("audit_log_transaction_idx").on(t.businessId, t.transactionId),
+    only("audit_log_mine", isMine(t.businessId)),
   ],
 );
 
@@ -344,5 +385,8 @@ export const consents = pgTable(
     version: text().notNull(),
     acceptedAt: createdAt(),
   },
-  (t) => [primaryKey({ name: "consents_pk", columns: [t.userId, t.document, t.version] })],
+  (t) => [
+    primaryKey({ name: "consents_pk", columns: [t.userId, t.document, t.version] }),
+    only("consents_my_own", isMe(t.userId)),
+  ],
 );

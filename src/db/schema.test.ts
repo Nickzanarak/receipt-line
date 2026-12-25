@@ -7,6 +7,7 @@ import * as schema from "@/db/schema";
 import { SAMPLE_CONTEXT, sampleBills } from "../../scripts/bills/sample-bills";
 import {
   addBusiness,
+  addFullBusiness,
   addTransaction,
   createTestDb,
   type TestBusiness,
@@ -288,31 +289,7 @@ describe("invites", () => {
 });
 
 test("deleting a business leaves nothing of it behind, except what it cost us", async () => {
-  const gone = await addBusiness(db, "ร้านที่เลิกใช้");
-  const { businessId, userId } = gone;
-  const fileId = await addFile(gone, "gone/1.jpg");
-  const { id: transactionId } = await addTransaction(db, gone, { fileId, createdBy: userId });
-  await db
-    .insert(schema.channelMessages)
-    .values({ channel: "line", externalId: "gone-card", businessId, transactionId });
-  await db
-    .insert(schema.auditLog)
-    .values({ businessId, userId, transactionId, action: "edit", changes: {} });
-  await db
-    .insert(schema.inboundEvents)
-    .values({ channel: "line", externalId: "gone-event", businessId, payload: {} });
-  await db
-    .insert(schema.invites)
-    .values({ code: "GONE", businessId, usedAt: new Date("2026-12-24T03:00:00Z") });
-  await db.insert(schema.aiUsage).values({
-    businessId,
-    model: "gone-model",
-    inputTokens: 7000,
-    outputTokens: 260,
-    costUsd: 0.00083,
-    ms: 2900,
-    outcome: "saved",
-  });
+  const { businessId } = await addFullBusiness(db, "gone");
   const tables = await tableNames("business_id");
   const left = async () => {
     const counts: Record<string, number> = {};
@@ -335,7 +312,7 @@ test("deleting a business leaves nothing of it behind, except what it cost us", 
     .from(schema.aiUsage)
     .where(eq(schema.aiUsage.model, "gone-model"));
   expect(usage).toMatchObject({ businessId: null, costUsd: 0.00083 });
-  const [invite] = await db.select().from(schema.invites).where(eq(schema.invites.code, "GONE"));
+  const [invite] = await db.select().from(schema.invites).where(eq(schema.invites.code, "gone-code"));
   expect(invite).toMatchObject({ businessId: null, usedAt: expect.any(Date) });
 });
 

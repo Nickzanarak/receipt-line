@@ -115,9 +115,9 @@ Indexes for reading: transactions by (business, `doc_date`), by (business, `slip
 ### Task 2: Two walls between customers (B2)
 
 **Files:**
-- Create: `src/db/client.ts`, `src/db/scope.ts`, a custom migration for the role and helper functions
+- Create: `src/db/client.ts`, `src/db/scope.ts`, `scripts/db/serve.ts`, a custom migration for the role and helper functions
 - Modify: `src/db/schema.ts` (policies), `tests/helpers/db.ts`
-- Test: `src/db/scope.test.ts`
+- Test: `src/db/scope.test.ts`, `src/db/client.test.ts` (over real connections)
 
 **Interfaces:**
 - Produces: `withScope<T>(db: Db, scope: Scope, run: (tx: Tx) => Promise<T>): Promise<T>`; `type Scope = { userId: string } | { businessId: string }`, widened by later tasks; `getDb(): Db`
@@ -125,14 +125,14 @@ Indexes for reading: transactions by (business, `doc_date`), by (business, `slip
 **Decisions:**
 - Role `app`: may read and write rows, owns nothing, cannot skip RLS. The migration creates it without a password; Task 5 gives it one.
 - `withScope` opens a transaction, runs `set local role app`, and sets `app.user_id` or `app.business_id` with `set_config(…, true)`. Both end with the transaction, which is what Supabase's transaction pooler needs.
-- For a user, policies ask the database which businesses they belong to (`private.my_business_ids()`, `security definer`, empty `search_path`, called as `(select …)` for speed). A bug in our code that passes the wrong business ID still finds nothing. Background jobs have no user and name one business.
+- For a user, policies ask the database which businesses they belong to (`private.allowed_business_ids()`, `security definer`, empty `search_path`, called as `(select …)` for speed). A bug in our code that passes the wrong business ID still finds nothing. Background jobs have no user and name one business.
 - No policy means no access: `anon` and `authenticated`, the roles behind Supabase's public API, get none, and their grants are revoked.
 - Later parts widen `Scope` one case at a time, each with its own policies: the event queue in C2 (events only), the service owner in E3 (never `transactions`, `files`, `channel_messages` or `audit_log`).
 
-- [ ] **Step 1: Failing tests**, run over every table read from the catalog, so a table added later without a policy fails: RLS is on; as user A, reading, changing, deleting and inserting rows of business B has no effect or is refused; a `{ businessId }` scope sees only that business; without a scope the role `app` sees nothing; settings are gone after the transaction, also after an error; `anon` has no grants.
-- [ ] **Step 2: Run** `npx vitest run src/db`. Expected: FAIL.
-- [ ] **Step 3: Policies, migration, `withScope`, `getDb`.** `getDb` uses `DATABASE_URL` with `prepare: false`, and in development falls back to the address of `db:dev`.
-- [ ] **Step 4: Run** all checks. Commit `feat: keep every customer's data apart in the database`.
+- [x] **Step 1: Failing tests**, run over every table read from the catalog, so a table added later without a policy fails: RLS is on; as user A, reading, changing, deleting and inserting rows of business B has no effect or is refused; a `{ businessId }` scope sees only that business; without a scope the role `app` sees nothing; settings are gone after the transaction, also after an error; `anon` has no grants.
+- [x] **Step 2: Run** `npx vitest run src/db`. Expected: FAIL.
+- [x] **Step 3: Policies, migration, `withScope`, `getDb`.** `getDb` uses `DATABASE_URL` with `prepare: false`, and in development falls back to the address of `db:dev`.
+- [x] **Step 4: Run** all checks. Commit `feat: keep every customer's data apart in the database`.
 
 ### Task 3: Login with LINE (B3)
 
