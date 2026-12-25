@@ -1,0 +1,58 @@
+import { randomBytes } from "node:crypto";
+import { sql } from "drizzle-orm";
+import type { Env } from "../../src/lib/env";
+
+/** Supabase's session pooler, the only way in for tools that change tables. */
+const ADMIN_USER = /^postgres\.([a-z0-9]+)$/;
+
+/** Encrypts every connection that leaves this computer. */
+export function withTls(address: string): string {
+  if (!address) return address;
+  const url = new URL(address);
+  if (["127.0.0.1", "localhost"].includes(url.hostname)) return address;
+  url.searchParams.set("sslmode", "require");
+  return url.href;
+}
+
+/** Where the running app logs in: as itself, through the transaction pooler. */
+export function appAddress(adminAddress: string, password: string): string {
+  const admin = URL.canParse(adminAddress) ? new URL(adminAddress) : null;
+  const project = admin && ADMIN_USER.exec(admin.username)?.[1];
+  const isRight =
+    project &&
+    admin.hostname.endsWith(".pooler.supabase.com") &&
+    admin.port === "5432" &&
+    admin.password !== "" &&
+    !decodeURIComponent(admin.password).startsWith("[");
+  // The address holds a password, so the message never repeats it.
+  if (!isRight) {
+    throw new Error(
+      "DATABASE_ADMIN_URL ใน .env.online ยังไม่ถูกต้อง ใช้ที่อยู่แบบ Session pooler จากปุ่ม Connect ของ Supabase และแทน [YOUR-PASSWORD] ด้วยรหัสผ่านที่มีแต่ตัวอักษรอังกฤษกับตัวเลข",
+    );
+  }
+  return `postgresql://app.${project}:${password}@${admin.hostname}:6543/postgres`;
+}
+
+/** What Vercel gets. The admin's login is not among it. */
+export function siteSettings(typed: Env, before: Env) {
+  const password = before.DATABASE_URL ? new URL(before.DATABASE_URL).password : secret();
+  return {
+    DATABASE_URL: appAddress(typed.DATABASE_ADMIN_URL ?? "", password),
+    SESSION_SECRET: before.SESSION_SECRET || secret(),
+    LINE_LOGIN_CHANNEL_ID: typed.LINE_LOGIN_CHANNEL_ID ?? "",
+    LINE_LOGIN_CHANNEL_SECRET: typed.LINE_LOGIN_CHANNEL_SECRET ?? "",
+    NEXT_PUBLIC_LIFF_ID: typed.NEXT_PUBLIC_LIFF_ID ?? "",
+  };
+}
+
+const secret = () => randomBytes(32).toString("hex");
+
+/** Migrations make the login "app" without a password. This gives it one. */
+export async function openAppLogin(
+  db: { execute: (statement: ReturnType<typeof sql.raw>) => PromiseLike<unknown> },
+  password: string,
+) {
+  // ALTER ROLE takes no parameters, so only our own kind of password may pass.
+  if (!/^[0-9a-f]+$/.test(password)) throw new Error("unexpected characters in the password");
+  await db.execute(sql.raw(`alter role app with login password '${password}'`));
+}

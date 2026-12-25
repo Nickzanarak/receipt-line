@@ -1,0 +1,77 @@
+import { sql } from "drizzle-orm";
+import { describe, expect, test } from "vitest";
+import { createTestDb } from "../../tests/helpers/db";
+import { appAddress, openAppLogin, siteSettings, withTls } from "./settings";
+
+const db = await createTestDb();
+const ADMIN = "postgresql://postgres.abcdefgh:Secret123@aws-1-ap-southeast-1.pooler.supabase.com:5432/postgres";
+
+describe("the address of the running app", () => {
+  test("is its own login on the transaction pooler, not the admin's", () => {
+    expect(appAddress(ADMIN, "pw")).toBe(
+      "postgresql://app.abcdefgh:pw@aws-1-ap-southeast-1.pooler.supabase.com:6543/postgres",
+    );
+  });
+
+  test.each([
+    ["nothing", ""],
+    ["the password still missing", ADMIN.replace("Secret123", "[YOUR-PASSWORD]")],
+    ["the direct connection", "postgresql://postgres:x@db.abcdefgh.supabase.co:5432/postgres"],
+    ["the transaction pooler", ADMIN.replace("5432", "6543")],
+    ["the login of the app", ADMIN.replace("postgres.abcdefgh", "app.abcdefgh")],
+    ["a password that breaks the address", ADMIN.replace("Secret123", "a/b?c")],
+  ])("is refused for %s, without showing the password", (_, address) => {
+    let message = "";
+    try {
+      appAddress(address, "pw");
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toContain("DATABASE_ADMIN_URL");
+    expect(message).not.toMatch(/Secret123|a\/b/);
+  });
+});
+
+test("a connection over the internet is always encrypted, one on this computer is not", () => {
+  expect(withTls(ADMIN)).toBe(`${ADMIN}?sslmode=require`);
+  expect(withTls(`${ADMIN}?sslmode=disable`)).toBe(`${ADMIN}?sslmode=require`);
+  expect(withTls("postgres://postgres@127.0.0.1:54329/postgres")).not.toContain("sslmode");
+  expect(withTls("")).toBe("");
+});
+
+describe("the settings for Vercel", () => {
+  const typed = { DATABASE_ADMIN_URL: ADMIN, LINE_LOGIN_CHANNEL_ID: "123" };
+
+  test("never hold the admin's login, and have long random secrets", () => {
+    const settings = siteSettings(typed, {});
+    expect(Object.keys(settings)).toEqual([
+      "DATABASE_URL",
+      "SESSION_SECRET",
+      "LINE_LOGIN_CHANNEL_ID",
+      "LINE_LOGIN_CHANNEL_SECRET",
+      "NEXT_PUBLIC_LIFF_ID",
+    ]);
+    expect(JSON.stringify(settings)).not.toContain("Secret123");
+    expect(settings.SESSION_SECRET.length).toBeGreaterThanOrEqual(32);
+    expect(new URL(settings.DATABASE_URL).password.length).toBeGreaterThanOrEqual(32);
+    expect(settings.LINE_LOGIN_CHANNEL_ID).toBe("123");
+    expect(siteSettings(typed, {}).SESSION_SECRET).not.toBe(settings.SESSION_SECRET);
+  });
+
+  test("keep their secrets when they are made again, so nobody is logged out", () => {
+    const first = siteSettings(typed, {});
+    expect(siteSettings({ ...typed, NEXT_PUBLIC_LIFF_ID: "1-a" }, first)).toEqual({
+      ...first,
+      NEXT_PUBLIC_LIFF_ID: "1-a",
+    });
+  });
+});
+
+test("the app can log in afterwards, but still cannot skip the rules", async () => {
+  await openAppLogin(db, "0123456789abcdef");
+  const { rows } = await db.execute(
+    sql`select rolcanlogin, rolbypassrls, rolsuper from pg_roles where rolname = 'app'`,
+  );
+  expect(rows).toEqual([{ rolcanlogin: true, rolbypassrls: false, rolsuper: false }]);
+  await expect(openAppLogin(db, "it's")).rejects.toThrow();
+});

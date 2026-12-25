@@ -2,6 +2,9 @@
   "name": "receipt-line",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -12,10 +15,12 @@
     "bills:samples": "tsx scripts/bills/make-samples.ts",
     "bills:measure": "tsx --env-file-if-exists=.env.local scripts/bills/measure.ts",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "node --env-file-if-exists=.env.local node_modules/drizzle-kit/bin.cjs migrate",
+    "db:migrate": "node --env-file-if-exists=.env.online node_modules/drizzle-kit/bin.cjs migrate",
     "db:dev": "tsx scripts/db/dev.ts",
     "line:dev": "tsx scripts/line/dev.ts",
-    "invites": "tsx --env-file-if-exists=.env.local scripts/invites.ts"
+    "invites": "tsx scripts/invites.ts",
+    "invites:online": "tsx --env-file=.env.online scripts/invites.ts",
+    "online:setup": "tsx scripts/online/setup.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
