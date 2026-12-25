@@ -352,16 +352,16 @@ test.each([
 export type ReadResult =
   | { ok: true; bill: CheckedBill; usage: Usage }
   | { ok: false; reason: RejectReason | "not_financial" | "multiple_documents" | "ai_unavailable";
-      usage: Usage | null };
+      usage: Usage | null; detail: string | null };  // detail: why the AI failed, for our log
 export function readBill(bytes: Uint8Array, ctx: ReadContext, reader: BillReader): Promise<ReadResult>;
 export function costUsd(usage: Usage): number;
 ```
 
-- [ ] **Step 1: Write the failing tests** with a stub `BillReader`: a good bill gives `ok: true`; a 6-page PDF gives `pdf_too_long` and the reader is never called; `isFinancial: false` gives `not_financial`; `documentCount: 2` gives `multiple_documents`; a thrown `BillReadError` gives `ai_unavailable` with its usage; any other thrown error is rethrown. Cost for 1M input + 1M output: Haiku 5.5 is 0.60, Sonnet 5.6 is 12, Opus 5.6 is 24; an unknown model throws.
-- [ ] **Step 2: Run both files.** Expected: FAIL, modules not found.
-- [ ] **Step 3: Implement.** Prices per million tokens in/out: `gpt-6-luna` 0.10/0.50, `glm-4.6v-flashx` 0.04/0.40, `glm-5.3-flash` 0.15/0.50, `gemini-3.5-flash-lite` 0.30/2.50, `claude-haiku-5-5` 0.10/0.50, `claude-sonnet-5-6` 2/10, `claude-opus-5-6` 4/20.
-- [ ] **Step 4: Run `npm test`.** Expected: PASS.
-- [ ] **Step 5: Commit** `feat: add bill reading pipeline`.
+- [x] **Step 1: Write the failing tests** with a stub `BillReader`: a good bill gives `ok: true`; a 6-page PDF gives `pdf_too_long` and the reader is never called; `isFinancial: false` gives `not_financial`; `documentCount: 2` gives `multiple_documents`; a thrown `BillReadError` gives `ai_unavailable` with its usage and message, except `unsupported_file`, which gives `unsupported_type`; any other thrown error is rethrown. Cost for 1M input + 1M output: Haiku 5.5 is 0.60, Sonnet 5.6 is 12, Opus 5.6 is 24; an unknown model throws.
+- [x] **Step 2: Run both files.** Expected: FAIL, modules not found.
+- [x] **Step 3: Implement.** Prices per million tokens in/out: `gpt-6-luna` 0.10/0.50, `glm-4.6v-flashx` 0.04/0.40, `glm-5.3-flash` 0.15/0.50, `gemini-3.5-flash-lite` 0.30/2.50, `claude-haiku-5-5` 0.10/0.50, `claude-sonnet-5-6` 2/10, `claude-opus-5-6` 4/20.
+- [x] **Step 4: Run `npm test`.** Expected: PASS.
+- [x] **Step 5: Commit** `feat: add bill reading pipeline`.
 
 ### Task 7: Measure on real bills
 

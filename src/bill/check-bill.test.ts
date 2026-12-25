@@ -134,7 +134,10 @@ describe("total", () => {
 
   test("is not compared when another amount could not be read", () => {
     const checked = checkBill(
-      bill(TAX_INVOICE, { kind: "receipt", fields: { discount: ["5?", "unclear"] } }),
+      bill(TAX_INVOICE, {
+        kind: "receipt",
+        fields: { discount: ["5?", "unclear"], total: "1,234.00" },
+      }),
       ctx,
     );
     expect(checked).toMatchObject({ status: "saved", discount: null });
