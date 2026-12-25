@@ -8,6 +8,7 @@ const ROUNDING_TOLERANCE: Satang = 100;
 /** VAT is rounded once per bill or once per line, so it can be a few satang off. */
 const VAT_TOLERANCE: Satang = 5;
 const OTHER_CATEGORY = "อื่นๆ";
+const THAI_DIGIT = /[๐-๙]/;
 const BAHT_NAMES = ["", "THB", "BAHT", "บาท", "฿"];
 
 export type Direction = "expense" | "income";
@@ -23,6 +24,7 @@ export interface Doubt {
     | "old_date"
     | "bad_tax_id"
     | "not_positive"
+    | "negative"
     | "foreign_currency"
     | "unsure_direction";
 }
@@ -60,7 +62,8 @@ export interface CheckedBill {
 /**
  * Turns what the AI copied from a bill into values we can store, and flags
  * whatever a person should look at. Doubtful key fields keep their value next
- * to the warning. Other doubtful fields are left blank.
+ * to the warning, except a negative VAT, which is never stored. Other doubtful
+ * fields are left blank.
  */
 export function checkBill(raw: RawBill, ctx: ReadContext): CheckedBill {
   const doubts: Doubt[] = [];
@@ -151,9 +154,21 @@ export function checkBill(raw: RawBill, ctx: ReadContext): CheckedBill {
       }
     }
     flagIfUnclear("total");
+    // The AI can take the discount on the next line for the VAT. The amounts
+    // still add up then, so the comparison above does not notice.
+    const isNegativeVat = vat !== null && vat < 0;
+    if (isNegativeVat) doubt("vat", "negative");
     if (isTaxInvoice) flagIfUnclear("vat");
 
-    return { subtotal, discount, vat, wht, total, currency: "THB", originalTotalText: null };
+    return {
+      subtotal,
+      discount,
+      vat: isNegativeVat ? null : vat,
+      wht,
+      total,
+      currency: "THB",
+      originalTotalText: null,
+    };
   }
 
   function partyName(name: FieldName): string | null {
@@ -175,6 +190,8 @@ export function checkBill(raw: RawBill, ctx: ReadContext): CheckedBill {
     if (date > ctx.today) doubt("docDate", "future_date");
     else if (date < oneYearBefore(ctx.today)) doubt("docDate", "old_date");
     flagIfUnclear("docDate");
+    // The AI mixes up Thai digits such as ๗ and ๙ and still calls them clear.
+    if (THAI_DIGIT.test(shown("docDate") ?? "")) doubt("docDate", "unclear");
     return date;
   }
 

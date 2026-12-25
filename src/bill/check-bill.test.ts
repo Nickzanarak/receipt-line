@@ -204,6 +204,35 @@ test("a service charge we have no field for is not an error when VAT confirms th
   });
 });
 
+describe("a negative VAT", () => {
+  // The AI took the discount on the next line for the VAT.
+  const swapped = { subtotal: "1,000.00", vat: "-100.00", total: "900.00" };
+
+  test.each(["tax_invoice", "short_tax_invoice", "receipt"] as const)(
+    "is asked for and never stored: %s",
+    (kind) => {
+      expect(taxInvoice({ kind, fields: swapped })).toMatchObject({
+        status: "needs_review",
+        vat: null,
+        total: 90000,
+        doubts: [{ field: "vat", why: "negative" }],
+      });
+    },
+  );
+
+  test("does not hide a wrong total", () => {
+    expect(taxInvoice({ fields: { ...swapped, total: "700.00" } }).doubts).toEqual([
+      { field: "total", why: "sum_mismatch" },
+      { field: "vat", why: "negative" },
+    ]);
+  });
+
+  test("is not the same as no VAT to pay", () => {
+    const fields = { subtotal: "900.00", vat: "0.00", total: "900.00" };
+    expect(taxInvoice({ fields })).toMatchObject({ status: "saved", vat: 0 });
+  });
+});
+
 test("foreign money is asked for in baht", () => {
   expect(taxInvoice({ currency: "usd" })).toMatchObject({
     status: "incomplete",
@@ -225,7 +254,9 @@ describe("date", () => {
     ["absent", null, "2026-12-24", "missing"],
     ["unreadable", "24/1?/2569", "2026-12-24", "missing"],
     ["unclear", ["23/12/2569", "unclear"], "2026-12-23", "unclear"],
+    ["in Thai digits, which the AI misreads without noticing", "๒๓/๑๒/๖๙", "2026-12-23", "unclear"],
     ["tomorrow", "25/12/2569", "2026-12-25", "future_date"],
+    ["tomorrow in Thai digits", "๒๕/๑๒/๖๙", "2026-12-25", "future_date"],
     ["more than a year ago", "23/12/2568", "2025-12-23", "old_date"],
   ])("%s is flagged", (_name, docDate, stored, why) => {
     expect(taxInvoice({ fields: { docDate } })).toMatchObject({

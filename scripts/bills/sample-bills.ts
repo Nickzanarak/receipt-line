@@ -104,7 +104,8 @@ export function sampleBills(): SampleBill[] {
       const { page, raw, truth, expect = "bill", pdf = false, doubts = [], ...rest } = draft(i, new Random(seed));
       const label: Label = {
         file: `${group}-${String(i + 1).padStart(2, "0")}.${pdf ? "pdf" : "jpg"}`,
-        // One in every three, at a shifting place so that no style lands in one set only.
+        // One in every three, at a shifting place. Dates in Thai digits still land
+        // in the holdout set only: spread them when new bills are drawn.
         set: i % 3 === Math.floor(i / 3) % 3 ? "tune" : "holdout",
         group,
         expect,
@@ -391,6 +392,7 @@ function handwritten(i: number, random: Random): Draft {
     page: { layout: "cash_bill", papers: [paper] },
     raw: perfectAnswer("cash_bill", { ...paperFields(paper), total }, { handwritten: true }),
     truth: truth({ total: bought.sum, docDate: iso, vendorName: paper.vendor }),
+    doubts: /[๐-๙]/.test(text) ? [{ field: "docDate", why: "unclear" }] : [],
   };
 }
 
