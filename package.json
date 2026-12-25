@@ -10,20 +10,27 @@
     "test": "vitest run",
     "typecheck": "next typegen && tsc --noEmit",
     "bills:samples": "tsx scripts/bills/make-samples.ts",
-    "bills:measure": "tsx --env-file-if-exists=.env.local scripts/bills/measure.ts"
+    "bills:measure": "tsx --env-file-if-exists=.env.local scripts/bills/measure.ts",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "node --env-file-if-exists=.env.local node_modules/drizzle-kit/bin.cjs migrate",
+    "db:dev": "tsx scripts/db/dev.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
+    "drizzle-orm": "^0.45.4",
     "heic-convert": "^2.1.0",
     "next": "16.5.3",
     "openai": "^7.82.1",
     "pdf-lib": "^1.17.1",
+    "postgres": "^4.3.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "sharp": "^0.35.6",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@electric-sql/pglite-socket": "^0.3.5",
     "@fontsource/itim": "^5.3.1",
     "@fontsource/mali": "^5.3.1",
     "@fontsource/sarabun": "^5.3.1",
@@ -33,6 +40,7 @@
     "@types/node": "^22.20.8",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "drizzle-kit": "^0.31.11",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
     "playwright-core": "^1.66.1",

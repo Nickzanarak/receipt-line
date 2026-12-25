@@ -1,0 +1,348 @@
+import { sql } from "drizzle-orm";
+import {
+  boolean,
+  check,
+  date,
+  foreignKey,
+  index,
+  integer,
+  jsonb,
+  numeric,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  smallint,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from "drizzle-orm/pg-core";
+import type { Doubt } from "@/bill/check-bill";
+import { RawBillSchema } from "@/bill/types";
+import { satang } from "@/db/satang";
+
+// Rules that must never break are written here, not only in the code that
+// writes the rows. References between tables of a customer include the business,
+// so that a row can never point into the data of another one.
+
+/** Where something came from. Telegram and Discord join in phase 2. */
+export const channel = pgEnum("channel", ["line", "web"]);
+export const accountStatus = pgEnum("account_status", ["active", "suspended"]);
+export const role = pgEnum("role", ["owner"]);
+export const direction = pgEnum("direction", ["expense", "income"]);
+export const entryStatus = pgEnum("entry_status", ["saved", "needs_review", "incomplete"]);
+export const documentKind = pgEnum("document_kind", RawBillSchema.shape.kind.enum);
+export const eventStatus = pgEnum("event_status", ["pending", "done", "failed"]);
+export const policyDocument = pgEnum("policy_document", ["privacy", "terms"]);
+
+const id = () => uuid().primaryKey().defaultRandom();
+const moment = () => timestamp({ withTimezone: true });
+const createdAt = () => moment().notNull().defaultNow();
+
+export const users = pgTable("users", {
+  id: id(),
+  /** As their bank shows it: used to tell money in from money out on slips. */
+  name: text().notNull(),
+  status: accountStatus().notNull().default("active"),
+  createdAt: createdAt(),
+});
+
+/** How a person is known in each chat app. */
+export const userIdentities = pgTable(
+  "user_identities",
+  {
+    channel: channel().notNull(),
+    externalId: text().notNull(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ name: "user_identities_pk", columns: [t.channel, t.externalId] }),
+    index("user_identities_user_idx").on(t.userId),
+    check("user_identities_not_web", sql`${t.channel} <> 'web'`),
+  ],
+);
+
+export const businesses = pgTable(
+  "businesses",
+  {
+    id: id(),
+    name: text().notNull(),
+    type: text(),
+    vatRegistered: boolean().notNull().default(false),
+    taxId: text(),
+    /** Bills the AI may read per month. Typed entries do not count. */
+    monthlyQuota: integer().notNull().default(100),
+    status: accountStatus().notNull().default("active"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check("businesses_tax_id_digits", sql`${t.taxId} ~ '^[0-9]{13}$'`),
+    check("businesses_quota_not_negative", sql`${t.monthlyQuota} >= 0`),
+  ],
+);
+
+const businessId = () => uuid().references(() => businesses.id, { onDelete: "cascade" });
+
+export const memberships = pgTable(
+  "memberships",
+  {
+    businessId: businessId().notNull(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: role().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ name: "memberships_pk", columns: [t.businessId, t.userId] }),
+    // Phase 1 only. Drop this when one person can have several businesses.
+    unique("memberships_one_per_user").on(t.userId),
+  ],
+);
+
+/**
+ * Invite codes and the waiting list. Without a code someone is waiting, with
+ * one it is open, and with `usedAt` it is spent, also after the business is gone.
+ */
+export const invites = pgTable(
+  "invites",
+  {
+    id: id(),
+    code: text().unique("invites_code_unique"),
+    name: text(),
+    contact: text(),
+    /** Who is waiting, when they came through a chat app. */
+    userId: uuid()
+      .unique("invites_user_unique")
+      .references(() => users.id, { onDelete: "cascade" }),
+    businessId: uuid()
+      .unique("invites_business_unique")
+      .references(() => businesses.id, { onDelete: "set null" }),
+    usedAt: moment(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check("invites_used_needs_code", sql`${t.usedAt} is null or ${t.code} is not null`),
+    check("invites_business_needs_used", sql`${t.businessId} is null or ${t.usedAt} is not null`),
+  ],
+);
+
+export const categories = pgTable(
+  "categories",
+  {
+    id: id(),
+    businessId: businessId().notNull(),
+    direction: direction().notNull(),
+    name: text().notNull(),
+    position: smallint().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("categories_name_unique").on(t.businessId, t.direction, t.name),
+    // What transactions refer to.
+    unique("categories_reference").on(t.businessId, t.direction, t.id),
+  ],
+);
+
+export const files = pgTable(
+  "files",
+  {
+    id: id(),
+    businessId: businessId().notNull(),
+    storagePath: text().notNull().unique("files_storage_path_unique"),
+    /** Fingerprint of the content. Finds a bill that was sent before. */
+    sha256: text().notNull(),
+    mediaType: text().notNull(),
+    sizeBytes: integer().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("files_reference").on(t.businessId, t.id),
+    index("files_sha256_idx").on(t.businessId, t.sha256),
+  ],
+);
+
+/** Money in and out. Fields read from a bill have the same names as in CheckedBill. */
+export const transactions = pgTable(
+  "transactions",
+  {
+    id: id(),
+    businessId: businessId().notNull(),
+    status: entryStatus().notNull(),
+    direction: direction().notNull(),
+    /** Null when the entry was typed instead of read from a document. */
+    kind: documentKind(),
+    handwritten: boolean().notNull().default(false),
+    docDate: date({ mode: "string" }).notNull(),
+    vendorName: text(),
+    vendorTaxId: text(),
+    branch: text(),
+    docNumber: text(),
+    description: text().notNull(),
+    categoryId: uuid().notNull(),
+    subtotal: satang(),
+    discount: satang(),
+    vat: satang(),
+    wht: satang(),
+    total: satang(),
+    currency: text().notNull().default("THB"),
+    originalTotalText: text(),
+    slipRef: text(),
+    hasTaxInvoice: boolean().notNull().default(false),
+    paid: boolean().notNull().default(true),
+    doubts: jsonb().$type<Doubt[]>().notNull().default([]),
+    fileId: uuid(),
+    sourceChannel: channel().notNull(),
+    /** The chat message, or the ID a web form was opened with. */
+    sourceMessageId: text().notNull(),
+    /** One message can hold several entries: "กาแฟ 65 + แท็กซี่ 200". */
+    sourceItem: smallint().notNull().default(0),
+    createdBy: uuid().references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    updatedAt: createdAt().$onUpdate(() => new Date()),
+    deletedAt: moment(),
+  },
+  (t) => [
+    unique("transactions_reference").on(t.businessId, t.id),
+    unique("transactions_source_unique").on(
+      t.businessId,
+      t.sourceChannel,
+      t.sourceMessageId,
+      t.sourceItem,
+    ),
+    foreignKey({
+      name: "transactions_category_fk",
+      columns: [t.businessId, t.direction, t.categoryId],
+      foreignColumns: [categories.businessId, categories.direction, categories.id],
+    }),
+    foreignKey({
+      name: "transactions_file_fk",
+      columns: [t.businessId, t.fileId],
+      foreignColumns: [files.businessId, files.id],
+    }),
+    // Totals leave out exactly the entries without an amount.
+    check(
+      "transactions_incomplete_without_total",
+      sql`(${t.status} = 'incomplete') = (${t.total} is null)`,
+    ),
+    index("transactions_doc_date_idx").on(t.businessId, t.docDate),
+    index("transactions_slip_ref_idx")
+      .on(t.businessId, t.slipRef)
+      .where(sql`${t.slipRef} is not null`),
+    index("transactions_deleted_at_idx")
+      .on(t.deletedAt)
+      .where(sql`${t.deletedAt} is not null`),
+  ],
+);
+
+/** Which entry a card we sent is about, so that a reply to it can change the entry. */
+export const channelMessages = pgTable(
+  "channel_messages",
+  {
+    channel: channel().notNull(),
+    externalId: text().notNull(),
+    businessId: businessId().notNull(),
+    transactionId: uuid().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ name: "channel_messages_pk", columns: [t.channel, t.externalId] }),
+    foreignKey({
+      name: "channel_messages_transaction_fk",
+      columns: [t.businessId, t.transactionId],
+      foreignColumns: [transactions.businessId, transactions.id],
+    }).onDelete("cascade"),
+    index("channel_messages_transaction_idx").on(t.businessId, t.transactionId),
+  ],
+);
+
+/** Work that came in and is not lost when something fails halfway. */
+export const inboundEvents = pgTable(
+  "inbound_events",
+  {
+    id: id(),
+    channel: channel().notNull(),
+    externalId: text().notNull(),
+    /** Unknown until we have looked up who sent it. */
+    businessId: businessId(),
+    /** Emptied after 30 days. */
+    payload: jsonb(),
+    status: eventStatus().notNull().default("pending"),
+    attempts: smallint().notNull().default(0),
+    /** Someone is working on it until then. After that it is free again. */
+    lockedUntil: moment(),
+    /** A code or an error name, never text from a bill. */
+    lastError: text(),
+    createdAt: createdAt(),
+    finishedAt: moment(),
+  },
+  (t) => [
+    unique("inbound_events_external_unique").on(t.channel, t.externalId),
+    index("inbound_events_business_idx").on(t.businessId),
+    index("inbound_events_pending_idx")
+      .on(t.createdAt)
+      .where(sql`${t.status} = 'pending'`),
+  ],
+);
+
+/** What each call to the AI cost. Stays, without a name, when a customer leaves. */
+export const aiUsage = pgTable(
+  "ai_usage",
+  {
+    id: id(),
+    businessId: uuid().references(() => businesses.id, { onDelete: "set null" }),
+    model: text().notNull(),
+    inputTokens: integer().notNull(),
+    outputTokens: integer().notNull(),
+    /** Fractions of a cent. Not customer money, so a plain number is fine. */
+    costUsd: numeric({ precision: 12, scale: 6, mode: "number" }).notNull(),
+    ms: integer().notNull(),
+    /** "saved", or why the bill was not. */
+    outcome: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("ai_usage_business_idx").on(t.businessId, t.createdAt),
+    index("ai_usage_created_at_idx").on(t.createdAt),
+  ],
+);
+
+/** Who changed what. The old values of a bill go when the bill goes. */
+export const auditLog = pgTable(
+  "audit_log",
+  {
+    id: id(),
+    businessId: businessId().notNull(),
+    /** Null for our own jobs, and after the person has left. */
+    userId: uuid().references(() => users.id, { onDelete: "set null" }),
+    /** Null when the change is to the business itself, such as its quota. */
+    transactionId: uuid(),
+    action: text().notNull(),
+    changes: jsonb().$type<Record<string, { from: unknown; to: unknown }>>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: "audit_log_transaction_fk",
+      columns: [t.businessId, t.transactionId],
+      foreignColumns: [transactions.businessId, transactions.id],
+    }).onDelete("cascade"),
+    index("audit_log_transaction_idx").on(t.businessId, t.transactionId),
+  ],
+);
+
+export const consents = pgTable(
+  "consents",
+  {
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    document: policyDocument().notNull(),
+    version: text().notNull(),
+    acceptedAt: createdAt(),
+  },
+  (t) => [primaryKey({ name: "consents_pk", columns: [t.userId, t.document, t.version] })],
+);

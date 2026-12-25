@@ -74,7 +74,7 @@
 | `user_identities` | `user_id` → users cascade, `channel`, `external_id` | key (`channel`, `external_id`); channel is not `web` |
 | `businesses` | `name`, `type`, `vat_registered`, `tax_id`, `monthly_quota` default 100, `status` | tax ID is 13 digits or null; quota ≥ 0 |
 | `memberships` | `business_id` → cascade, `user_id` → cascade, `role` (owner) | key (business, user); `user_id` unique (phase 1) |
-| `invites` | `code`, `name`, `contact`, `user_id` → cascade, `business_id` → set null, `used_at` | `code`, `user_id`, `business_id` each unique; used or tied to a business only with a code. No code = waiting list, code without `used_at` = open |
+| `invites` | `code`, `name`, `contact`, `user_id` → cascade, `business_id` → set null, `used_at` | `code`, `user_id`, `business_id` each unique; used only with a code, tied to a business only when used. No code = waiting list, code without `used_at` = open |
 | `categories` | `business_id` → cascade, `direction`, `name`, `position` | (business, direction, name) unique |
 | `files` | `business_id` → cascade, `storage_path`, `sha256`, `media_type`, `size_bytes` | path unique; index (business, sha256) |
 | `transactions` | every field of `CheckedBill` under the same name, with `category_id` for `category`; `kind` null when typed by hand; `paid` default true; `file_id`; `source_channel`, `source_message_id`, `source_item` default 0; `created_by` → users set null; `updated_at`; `deleted_at` | `business_id` → cascade; (business, direction, category) → categories; (business, file) → files; (business, channel, message, item) unique; status is `incomplete` exactly when `total` is null |
@@ -86,7 +86,7 @@
 
 Indexes for reading: transactions by (business, `doc_date`), by (business, `slip_ref`), and by `deleted_at` where set.
 
-- [ ] **Step 1: Test helper and failing tests.** `createTestDb()` starts PGlite in memory and applies `src/db/migrations`. Tests in `src/db/schema.test.ts`:
+- [x] **Step 1: Test helper and failing tests.** `createTestDb()` starts PGlite in memory and applies `src/db/migrations`. Tests in `src/db/schema.test.ts`:
 
 | Test | Asserts |
 |---|---|
@@ -102,14 +102,15 @@ Indexes for reading: transactions by (business, `doc_date`), by (business, `slip
 | one person, one business | a second membership is refused |
 | one code, one business | the same code twice, and a business on two codes, are refused; a used row needs a code |
 | one event once | the same event ID twice is refused |
+| deleting an entry or a person | an entry deleted for good takes its card and history along; a deleted person leaves the bills they entered |
 | deleting a business leaves nothing behind | every table with `business_id` is empty for it; `ai_usage` keeps the cost; the invite stays used |
 | customer tables carry the business | only `users`, `user_identities` and `consents` have no `business_id` |
 
-- [ ] **Step 2: Run** `npx vitest run src/db`. Expected: FAIL, `@/db/schema` does not exist.
-- [ ] **Step 3: Write `satang.ts` and `schema.ts`**, then `npm run db:generate -- --name=tables`. Read the SQL.
-- [ ] **Step 4: Run** `npx vitest run src/db`. Expected: PASS.
-- [ ] **Step 5: One command for a new database.** `npm run db:dev` creates or updates a database in `private/dev-db` and serves it on `127.0.0.1:54329`. `npm run db:migrate` does the same for the database in `DATABASE_ADMIN_URL`. Prove both: start `db:dev` on an empty folder, connect with postgres.js and count 13 tables; run `db:migrate` against an empty served database, then again. Expected: the second run changes nothing.
-- [ ] **Step 6: Run** `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`. Commit `feat: add the database tables`.
+- [x] **Step 2: Run** `npx vitest run src/db`. Expected: FAIL, `@/db/schema` does not exist.
+- [x] **Step 3: Write `satang.ts` and `schema.ts`**, then `npm run db:generate -- --name=tables`. Read the SQL.
+- [x] **Step 4: Run** `npx vitest run src/db`. Expected: PASS.
+- [x] **Step 5: One command for a new database.** `npm run db:dev` creates or updates a database in `private/dev-db` and serves it on `127.0.0.1:54329`. `npm run db:migrate` does the same for the database in `DATABASE_ADMIN_URL`. Prove both: start `db:dev` on an empty folder, connect with postgres.js and count 13 tables; run `db:migrate` against an empty served database, then again. Expected: the second run changes nothing.
+- [x] **Step 6: Run** `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`. Commit `feat: add the database tables`.
 
 ### Task 2: Two walls between customers (B2)
 
