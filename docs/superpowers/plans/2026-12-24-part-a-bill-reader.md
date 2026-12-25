@@ -17,7 +17,7 @@
 - Accepted files: JPEG, PNG, WebP, HEIC/HEIF, PDF; at most 10 MB; PDF at most 5 pages; no password-protected PDF.
 - Never guess: an unreadable field is `null` plus a doubt, not a plausible value.
 - Only files in `src/bill/readers/` import `@anthropic-ai/sdk` or `openai`.
-- Model ID comes from `BILL_MODEL`, effort from `BILL_EFFORT`. The provider follows from the model ID's prefix, so changing models is a settings change. Never hard-code a model ID outside tests, the price list and the eval script's candidate list.
+- Model ID comes from `BILL_MODEL`, effort from `BILL_EFFORT`. The provider follows from the model ID's prefix, so changing models is a settings change. Never hard-code a model ID outside tests, the price list and the candidate list in `measure.ts`.
 - Privacy: no DeepSeek (stores data in China, unclear training use), no free tiers for customer bills (Gemini's free tier trains on input).
 - Secrets live in `.env.local` only. Real bills, labels and reports live in `private/` only. Both are git-ignored before the first commit. Never log vendor names, tax IDs or bill content.
 - Use the TypeScript version `create-next-app` installs; do not upgrade it by hand.
@@ -49,9 +49,9 @@
 | `src/bill/check-bill.ts` | Rules that turn raw text into a checked bill |
 | `src/bill/read-bill.ts` | Pipeline entry point used by LINE and web later |
 | `src/bill/pricing.ts` | USD cost from token usage |
-| `scripts/bills/label-sheet.ts` | Build or extend the label spreadsheet |
+| `scripts/bills/sample-bills.ts`, `bill-html.ts`, `make-samples.ts` | Invented bills with their right answers, and drawing them |
 | `scripts/bills/score.ts` | Pure scoring |
-| `scripts/bills/eval.ts` | Run models over bills and report |
+| `scripts/bills/measure.ts`, `run-model.ts` | Run models over bills and report |
 
 ---
 
