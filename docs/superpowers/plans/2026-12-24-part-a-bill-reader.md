@@ -363,39 +363,24 @@ export function costUsd(usage: Usage): number;
 - [x] **Step 4: Run `npm test`.** Expected: PASS.
 - [x] **Step 5: Commit** `feat: add bill reading pipeline`.
 
-### Task 7: Measure on real bills
+### Task 7: Measure on sample bills
+
+Revised 2026-12-25: the owner has no real bills and chose invented ones, with real bills to be checked during live trial use. No public Thai receipt set with a stated licence was found.
 
 **Files:**
-- Create: `scripts/bills/label-sheet.ts`, `scripts/bills/score.ts`, `scripts/bills/eval.ts`, `docs/bill-testing.md` (Thai, for the product owner)
-- Modify: `package.json` (`bills:sheet`, `bills:eval` run through `tsx --env-file=.env.local`)
-- Test: `scripts/bills/score.test.ts`, `scripts/bills/label-sheet.test.ts`
+- Create in `scripts/bills/`: `label.ts` (right answers), `sample-bills.ts` (60 invented bills), `bill-html.ts` (their look), `make-samples.ts` (draws them with Edge or Chrome), `score.ts`, `run-model.ts`, `measure.ts`
+- Create: `docs/bill-testing.md` (Thai, for the product owner)
+- Modify: `package.json` (`bills:samples`, `bills:measure`)
+- Test: `sample-bills.test.ts`, `score.test.ts`, `run-model.test.ts`
 
-**Interfaces:**
-- Consumes: `readBill`, `costUsd`, `createBillReader`
-- Produces:
+**Interfaces:** consumes `readBill`, `costUsd`, `createBillReader`. Produces `sampleBills(): SampleBill[]`, `scoreRun(labels, results): Score`, `passes(score): boolean`.
 
-```ts
-export interface Label {
-  file: string; set: "tune" | "holdout"; handwritten: boolean;
-  total: Satang; docDate: IsoDate; direction: Direction;
-}
-export interface Score {
-  bills: number; totalCorrect: number; dateCorrect: number; directionCorrect: number;
-  wrongTotalNoWarning: string[]; handwritten: { bills: number; totalCorrect: number };
-  failed: string[]; medianMs: number; p95Ms: number; usdPer100: number;
-}
-export function mergeLabels(files: string[], existing: Label[]): { file: string; set: Label["set"] }[];
-export function scoreRun(labels: Label[], results: Map<string, ReadResult>): Score;
-```
-
-- [ ] **Step 1: Write the failing tests.** `mergeLabels`: 60 new files split 20 tune and 40 holdout, the same input gives the same split, and adding files never moves an existing one. `scoreRun`: a wrong total with any doubt on `total` counts as warned; a wrong total without one is listed in `wrongTotalNoWarning`; an `ok: false` result counts as wrong and is listed in `failed`.
-- [ ] **Step 2: Run both files.** Expected: FAIL, modules not found.
-- [ ] **Step 3: Implement the sheet.** `npm run bills:sheet` reads `private/bills/`, writes `private/bills/labels.xlsx` with Thai columns (ไฟล์, ชุด, เขียนมือ, ยอดชำระ, วันที่, รับ/จ่าย) and keeps every value already typed. New files are ordered by content hash before splitting.
-- [ ] **Step 4: Implement the eval.** `npm run bills:eval -- --set tune --models gpt-6-luna,glm-4.6v-flashx,claude-haiku-5-5,gemini-3.5-flash-lite` prints bill count and an estimated cost, and stops unless `--yes` is present. Six bills at a time. Prints one row per model and writes details to `private/reports/`. Missing labels are listed by file name and stop the run.
-- [ ] **Step 5: Run `npm test`, `npm run typecheck`, `npm run lint`.** Expected: PASS. Commit `feat: add bill accuracy measurement`.
-- [ ] **Step 6: Write `docs/bill-testing.md`:** where to put photos, how to fill the sheet from the paper bill, where the API key goes. Ask for at least 3 cash bills showing change and at least 10 handwritten ones. Commit.
-- [ ] **Step 6b: Smoke-test each provider** with one bill the owner agrees to send, before the full run. Open questions: does `glm-4.6v-flashx` exist under that ID and accept images (Z.ai's guide and API reference disagree), does Gemini accept `max_completion_tokens`, does `gpt-6-luna` accept `reasoning_effort: none`. PDFs are scored only for providers that accept them; if a Gemini or GLM model wins, add PDF-to-image conversion first.
-- [ ] **Step 7 (needs the owner):** 60 bills in `private/bills/`, labels typed in, key in `.env.local`. Confirm with `npm run bills:eval -- --set tune` that all are found.
-- [ ] **Step 8 (spends the owner's credit, ask first):** run the tune set, adjust `prompt.ts` and rules only from tune mistakes, and repeat until it stops improving.
-- [ ] **Step 9:** run the holdout set once per model. Gate: total correct on at least 38 of 40, date correct on at least 38 of 40, `wrongTotalNoWarning` empty, p95 under 40 seconds. Report real numbers, handwritten separately, with cost per 100 bills. The owner picks the model or decides what to do if none passes.
-- [ ] **Step 10: Commit** the tuned prompt and the chosen `BILL_MODEL` default in `.env.example`.
+- [x] **Step 1: Sample bills, test first.** 60 files, 20 `tune` and 40 `holdout`, both in every group. Same bills every run. Tax IDs have a valid checksum and the non-existent province code 99. A perfect transcription of every bill gives the right answer from `checkBill`, and every expected text is on the page.
+- [x] **Step 2: Draw them** to `private/sample-bills/` (ignored by Git) and look at them.
+- [x] **Step 3: Scoring, test first.** A wrong total with a doubt on `total`, or left blank, counts as warned. Any other wrong total is listed in `wrongTotalNoWarning`.
+- [x] **Step 4: `npm run bills:measure`** prints an estimate and stops unless `--yes` is present. Models without a key are skipped.
+- [ ] **Step 5 (needs the owner's API key):** `--limit 1 --yes` per provider. Open questions: does `glm-4.6v-flashx` exist under that ID and accept images, does Gemini accept `max_completion_tokens`, does `gpt-6-luna` accept `reasoning_effort: none`. If a Gemini or GLM model wins, add PDF-to-image conversion first.
+- [ ] **Step 6 (spends the owner's credit, ask first):** run the tune set, adjust `prompt.ts` and rules only from tune mistakes, and repeat until it stops improving.
+- [ ] **Step 7:** run the holdout set once per model. Gate: total and date correct on at least 95%, `wrongTotalNoWarning` empty, p95 under 40 seconds. Report handwritten separately, with cost per 100 bills. The owner picks the model.
+- [ ] **Step 8: Commit** the tuned prompt and the chosen `BILL_MODEL` in `.env.example`.
+- [ ] **Later, during live trial use:** compare what customers correct with what the AI read. Handwriting here comes from fonts and is easier than real handwriting.
