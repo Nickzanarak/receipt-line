@@ -24,6 +24,9 @@ export async function handleButton(deps: ChatDeps, actor: Actor, data: string): 
       return answerChange(await asThem((tx) => trashEntry(tx, actor, id)));
     case "restore":
       return answerChange(await asThem((tx) => restoreEntry(tx, actor, id)), "↩️ กู้คืนแล้ว");
+    case "add":
+      if (actor.suspended) return [SAY.suspended];
+      return answerChange(await asThem((tx) => restoreEntry(tx, actor, id)));
     case "edit": {
       const entry = await asThem((tx) => getEntry(tx, id));
       if (!entry) return [SAY.notFound];

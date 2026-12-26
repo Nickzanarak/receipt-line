@@ -9,12 +9,12 @@ import { type Note, type ParsedNote, parseNote } from "@/chat/parse-note";
 import { askAmount, SAY } from "@/chat/texts";
 import type { Answer, Incoming } from "@/chat/types";
 import { type Tx, withScope } from "@/db/scope";
-import { noteUsage } from "@/entries/ai-usage";
+import { NOTE, NOTE_UNCLEAR, noteUsage } from "@/entries/ai-usage";
 import type { Change } from "@/entries/apply-change";
 import { categoriesOf, type Category, namesOf, pickCategory } from "@/entries/categories";
 import { changeEntry, confirmEntry, entryByShortName, entryOfMessage, trashEntry } from "@/entries/change-entry";
 import { entriesOfMessage } from "@/entries/entry";
-import { hasTypedTooMuch, type NewNote, NOTE_UNCLEAR, saveNotes, usualCategory } from "@/entries/save-notes";
+import { hasTypedTooMuch, type NewNote, saveNotes, usualCategory } from "@/entries/save-notes";
 import { logError } from "@/lib/log";
 import { addDays, type IsoDate, todayInBangkok } from "@/lib/thai-date";
 
@@ -127,7 +127,7 @@ async function note(
     return [SAY.howToNote];
   }
   const entries = await asThem(async (tx) => {
-    await noteUsage(tx, actor.businessId, answer.usage, "note");
+    await noteUsage(tx, actor.businessId, answer.usage, NOTE);
     return saveNotes(tx, actor, message, notes);
   });
   return entries.map((entry) => cardOf(entry));

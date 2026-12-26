@@ -2,14 +2,13 @@ import { and, countDistinct, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import type { Direction } from "@/bill/check-bill";
 import { aiUsage, transactions } from "@/db/schema";
 import type { Tx } from "@/db/scope";
+import { NOTE_UNCLEAR } from "@/entries/ai-usage";
 import { type Category, OTHER } from "@/entries/categories";
 import { type EntryRow, entriesOfMessage, type EntryView, type Who } from "@/entries/entry";
 import type { Satang } from "@/lib/money";
 import type { IsoDate } from "@/lib/thai-date";
 
 const NOTES_PER_HOUR = 60;
-/** What `ai_usage` says about typed text that the AI did not understand either. */
-export const NOTE_UNCLEAR = "note_unclear";
 
 export interface NewNote {
   description: string;

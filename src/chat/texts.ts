@@ -27,6 +27,17 @@ export const askAmount = (name: string): Answer =>
 export const noSuchCategory = (names: string[]): Answer =>
   text(`ไม่มีหมวดนี้ จึงยังไม่ได้แก้ หมวดที่มีคือ\n${names.join("\n")}`);
 
+/** `month` is the one in which bills are read again, such as "ม.ค. 2570". */
+export const quotaUsedUp = (quota: number, month: string): Answer =>
+  text(
+    `เดือนนี้อ่านบิลครบ ${quota} ใบแล้ว จึงไม่ได้บันทึกใบนี้\nเริ่มใหม่วันที่ 1 ${month}\nระหว่างนี้พิมพ์จดเองได้ เช่น กาแฟ 65`,
+  );
+
+export const tooManyUseless = (count: number): Answer =>
+  text(
+    `วันนี้มีรูปที่อ่านแล้วบันทึกไม่ได้ครบ ${count} รูป จึงหยุดอ่านรูปถึงเที่ยงคืน\nระหว่างนี้พิมพ์จดเองได้ เช่น กาแฟ 65`,
+  );
+
 /** Why nothing was saved, and what to do about it. */
 export const NOT_SAVED: Record<Exclude<FailReason, "ai_unavailable" | "ai_could_not_read">, Answer> = {
   not_financial: text("รูปนี้ไม่ใช่บิลหรือสลิป จึงไม่ได้บันทึก\nถ้าอยากจดเอง พิมพ์ได้เลย เช่น กาแฟ 65"),

@@ -5,7 +5,7 @@ import type { EntryView } from "@/entries/entry";
 // What the buttons on our cards and in the menu say to us when somebody taps
 // them. Cards stay in the chat for years, so old words must keep working.
 
-const ABOUT_ENTRY = ["confirm", "edit", "paid", "delete", "restore"] as const;
+const ABOUT_ENTRY = ["confirm", "edit", "paid", "delete", "restore", "add"] as const;
 const FROM_MENU = ["how", "month", "quota", "help"] as const;
 
 export type Action =
@@ -49,6 +49,14 @@ export function cardOf(entry: EntryView, title = titleOf(entry)): Answer {
         ];
   return { kind: "card", title, entry, buttons: buttons.filter((b) => b !== false) };
 }
+
+/** Shows what is saved already. `copy` waits in the trash until the person wants it too. */
+export const duplicateCard = (entry: EntryView, copy: EntryView): Answer => ({
+  kind: "card",
+  title: "🔁 บันทึกบิลนี้ไว้แล้ว จึงไม่ได้บันทึกซ้ำ",
+  entry,
+  buttons: [{ label: "บันทึกเพิ่ม", action: actionText({ do: "add", entryId: copy.id }) }],
+});
 
 function titleOf({ status, direction, kind, paid, deleted }: EntryView): string {
   if (deleted) return "🗑 ลบแล้ว กู้คืนได้ใน 30 วัน";
