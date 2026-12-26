@@ -193,7 +193,7 @@ Needs the owner's accounts: GitHub, Supabase, Vercel, LINE Official Account (tes
 - Create: `.github/workflows/ci.yml`, `vercel.json`, `docs/setup-test-environment.md` (Thai, step by step)
 
 **Decisions:**
-- Private GitHub repository. The test site is in Seoul, Supabase `ap-northeast-2` and Vercel `icn1`: the owner's region picker did not offer Singapore. The two must match, and Supabase's region cannot be changed later. Try Singapore again for the production project, as the design says (part F).
+- Public GitHub repository, the owner's choice on 26 Dec 2026: no keys, customer data or project addresses in Git. The test site is in Seoul, Supabase `ap-northeast-2` and Vercel `icn1`: the owner's region picker did not offer Singapore. The two must match, and Supabase's region cannot be changed later. Try Singapore again for the production project, as the design says (part F).
 - GitHub Actions does it in order: checks, then `db:migrate`, then deployment. Vercel's own deployment on push is switched off, so code never runs before its tables exist.
 - GitHub holds `DATABASE_ADMIN_URL` (session pooler, port 5432, because GitHub has no IPv6). Vercel holds only `DATABASE_URL` (role `app`, transaction pooler, port 6543).
 - Supabase's public Data API is switched off. We do not use it.

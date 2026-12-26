@@ -6,7 +6,7 @@
 
 ## 1. GitHub (ที่เก็บโค้ด)
 1. สมัครหรือเข้าสู่ระบบที่ https://github.com
-2. เปิด https://github.com/new ตั้งชื่อ `receipt-line` เลือก **Private**
+2. เปิด https://github.com/new ตั้งชื่อ `receipt-line` เลือก Public หรือ Private (ของเราเป็น **Public** ทุกคนเห็นโค้ดและเอกสารได้ จึงห้ามมีคีย์หรือข้อมูลลูกค้าในโค้ด)
 3. ไม่ต้องติ๊กเพิ่ม README, .gitignore หรือ license แล้วกด **Create repository**
 4. ส่งลิงก์ของ repository มาในแชทได้ ลิงก์ไม่ใช่ความลับ
 
