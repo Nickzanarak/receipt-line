@@ -5,10 +5,19 @@ import type { Env } from "../../src/lib/env";
 /** Supabase's session pooler, the only way in for tools that change tables. */
 const ADMIN_USER = /^postgres\.([a-z0-9]+)$/;
 
+/** The address with its password encoded, so that / or & in it do not break it. */
+export function readable(address: string): string {
+  return address.replace(
+    /^(postgres(?:ql)?:\/\/[^:/@]+:)(.*)(@[^@/]+\/[^@]*)$/,
+    (_, start: string, password: string, end: string) =>
+      start + password.replace(/%(?![0-9a-f]{2})|[^\w.~%-]/gi, encodeURIComponent) + end,
+  );
+}
+
 /** Encrypts every connection that leaves this computer. */
 export function withTls(address: string): string {
   if (!address) return address;
-  const url = new URL(address);
+  const url = new URL(readable(address));
   if (["127.0.0.1", "localhost"].includes(url.hostname)) return address;
   url.searchParams.set("sslmode", "require");
   return url.href;
@@ -16,7 +25,8 @@ export function withTls(address: string): string {
 
 /** Where the running app logs in: as itself, through the transaction pooler. */
 export function appAddress(adminAddress: string, password: string): string {
-  const admin = URL.canParse(adminAddress) ? new URL(adminAddress) : null;
+  const address = readable(adminAddress);
+  const admin = URL.canParse(address) ? new URL(address) : null;
   const project = admin && ADMIN_USER.exec(admin.username)?.[1];
   const isRight =
     project &&
@@ -27,7 +37,7 @@ export function appAddress(adminAddress: string, password: string): string {
   // The address holds a password, so the message never repeats it.
   if (!isRight) {
     throw new Error(
-      "DATABASE_ADMIN_URL ใน .env.online ยังไม่ถูกต้อง ใช้ที่อยู่แบบ Session pooler จากปุ่ม Connect ของ Supabase และแทน [YOUR-PASSWORD] ด้วยรหัสผ่านที่มีแต่ตัวอักษรอังกฤษกับตัวเลข",
+      "DATABASE_ADMIN_URL ใน .env.online ยังไม่ถูกต้อง ใช้ที่อยู่แบบ Session pooler จากปุ่ม Connect ของ Supabase และแทน [YOUR-PASSWORD] (รวมวงเล็บ) ด้วยรหัสผ่านฐานข้อมูล",
     );
   }
   return `postgresql://app.${project}:${password}@${admin.hostname}:6543/postgres`;

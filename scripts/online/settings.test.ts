@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { describe, expect, test } from "vitest";
 import { createTestDb } from "../../tests/helpers/db";
-import { appAddress, openAppLogin, siteSettings, withTls } from "./settings";
+import { appAddress, openAppLogin, readable, siteSettings, withTls } from "./settings";
 
 const db = await createTestDb();
 const ADMIN = "postgresql://postgres.abcdefgh:Secret123@aws-1-ap-southeast-1.pooler.supabase.com:5432/postgres";
@@ -19,7 +19,6 @@ describe("the address of the running app", () => {
     ["the direct connection", "postgresql://postgres:x@db.abcdefgh.supabase.co:5432/postgres"],
     ["the transaction pooler", ADMIN.replace("5432", "6543")],
     ["the login of the app", ADMIN.replace("postgres.abcdefgh", "app.abcdefgh")],
-    ["a password that breaks the address", ADMIN.replace("Secret123", "a/b?c")],
   ])("is refused for %s, without showing the password", (_, address) => {
     let message = "";
     try {
@@ -30,6 +29,18 @@ describe("the address of the running app", () => {
     expect(message).toContain("DATABASE_ADMIN_URL");
     expect(message).not.toMatch(/Secret123|a\/b/);
   });
+});
+
+test("a password may hold any characters, typed as they are", () => {
+  const typed = ADMIN.replace("Secret123", "a/b?c&d,e@f:g");
+  expect(decodeURIComponent(new URL(readable(typed)).password)).toBe("a/b?c&d,e@f:g");
+  expect(new URL(readable(typed)).hostname).toBe(new URL(ADMIN).hostname);
+  expect(appAddress(typed, "pw")).toBe(appAddress(ADMIN, "pw"));
+  expect(withTls(typed)).toBe(`${readable(typed)}?sslmode=require`);
+  // Somebody who followed Supabase's advice already wrote it this way.
+  const encoded = ADMIN.replace("Secret123", "a%2Fb");
+  expect(readable(encoded)).toBe(encoded);
+  expect(readable("")).toBe("");
 });
 
 test("a connection over the internet is always encrypted, one on this computer is not", () => {

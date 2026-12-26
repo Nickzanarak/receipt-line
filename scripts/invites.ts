@@ -1,5 +1,6 @@
 import { createInvite } from "@/accounts/invites";
 import { connect, DEV_URL } from "@/db/client";
+import { readable } from "./online/settings";
 
 /** Prints new invite codes: `npm run invites -- 5`. */
 async function main() {
@@ -7,7 +8,7 @@ async function main() {
   if (!Number.isInteger(amount) || amount < 1 || amount > 100) {
     throw new Error("ใส่จำนวนรหัสเป็นตัวเลข 1 ถึง 100 เช่น npm run invites -- 5");
   }
-  const url = process.env.DATABASE_ADMIN_URL || DEV_URL;
+  const url = readable(process.env.DATABASE_ADMIN_URL || DEV_URL);
   const db = connect(url);
   try {
     console.log(`รหัสเชิญสำหรับ${url === DEV_URL ? "ฐานข้อมูลในเครื่องนี้" : "ระบบที่ออนไลน์"}:`);

@@ -4,7 +4,7 @@ import { parseEnv } from "node:util";
 import { sql } from "drizzle-orm";
 import { connect } from "../../src/db/client";
 import type { Env } from "../../src/lib/env";
-import { openAppLogin, siteSettings } from "./settings";
+import { openAppLogin, readable, siteSettings } from "./settings";
 
 /**
  * Prepares the online test site: `npm run online:setup`, as often as you like.
@@ -43,7 +43,7 @@ async function main() {
   });
 
   console.log("2/3 ตั้งรหัสผ่านให้ตัวเว็บ");
-  const admin = connect(typed.DATABASE_ADMIN_URL ?? "");
+  const admin = connect(readable(typed.DATABASE_ADMIN_URL ?? ""));
   await openAppLogin(admin, new URL(settings.DATABASE_URL).password).finally(() => admin.$client.end());
   const filled = Object.entries(settings).filter(([, value]) => value);
   writeFileSync(RESULT, filled.map(([name, value]) => `${name}=${value}\n`).join(""));
