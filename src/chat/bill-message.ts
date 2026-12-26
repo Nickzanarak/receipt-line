@@ -2,19 +2,18 @@ import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { Actor } from "@/auth/actor";
 import { type BillMediaType, mediaTypeOf } from "@/bill/prepare-file";
-import { costUsd } from "@/bill/pricing";
 import type { ReadResult } from "@/bill/read-bill";
-import type { Usage } from "@/bill/types";
 import { cardOf } from "@/chat/actions";
 import type { ChatDeps } from "@/chat/handle";
+import { billFileId } from "@/chat/file-id";
 import { NOT_SAVED, SAY } from "@/chat/texts";
 import type { Answer, Incoming } from "@/chat/types";
 import { TryLater } from "@/chat/work";
-import { aiUsage, files } from "@/db/schema";
+import { files } from "@/db/schema";
 import { type Tx, withScope } from "@/db/scope";
+import { noteUsage } from "@/entries/ai-usage";
 import { entriesOfMessage } from "@/entries/entry";
 import { readContextOf, type SavedBill, saveBill, unreadBill } from "@/entries/save-bill";
-import { stableId } from "@/lib/stable-id";
 import { todayInBangkok } from "@/lib/thai-date";
 
 const EXTENSIONS: Record<BillMediaType, string> = {
@@ -87,7 +86,7 @@ async function keepFile(
   message: FileMessage,
 ): Promise<KeptFile | "gone" | { refused: "too_large" | "unsupported_type" }> {
   // The same at every attempt, so that a second one finds the file of the first.
-  const id = stableId(businessId, message.channel, message.messageId);
+  const id = billFileId(businessId, message);
   const [known] = await withScope(db, { userId }, (tx) =>
     tx.select({ path: files.storagePath }).from(files).where(eq(files.id, id)),
   );
@@ -117,14 +116,6 @@ async function keepFile(
   );
   await storage.put(path, bytes, mediaType);
   return { id, path, bytes };
-}
-
-async function noteUsage(tx: Tx, businessId: string, usage: Usage | null, outcome: string) {
-  if (!usage) return;
-  const { model, inputTokens, outputTokens, ms } = usage;
-  await tx
-    .insert(aiUsage)
-    .values({ businessId, model, inputTokens, outputTokens, ms, costUsd: costUsd(usage), outcome });
 }
 
 /** The detail names the model and the kind of error, and nothing from the bill. */

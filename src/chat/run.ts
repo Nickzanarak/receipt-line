@@ -1,7 +1,8 @@
+import { type NoteReader, noteReader } from "@/bill/note-reader";
 import { costUsd } from "@/bill/pricing";
 import { readBill } from "@/bill/read-bill";
-import { createBillReader } from "@/bill/readers";
-import type { BillReader } from "@/bill/types";
+import { billReader, createAi } from "@/bill/readers";
+import type { AskAi, BillReader } from "@/bill/types";
 import { createLineChannel } from "@/channels/line/channel";
 import { lineBot } from "@/channels/line/settings";
 import { type ChatDeps, createHandle } from "@/chat/handle";
@@ -11,6 +12,8 @@ import type { Env } from "@/lib/env";
 import { billFiles } from "@/storage/bill-files";
 
 // Puts the bot together with the real LINE, AI, storage and database.
+
+const NOTE_TIMEOUT_MS = 15_000;
 
 let bot: { channel: ChatChannel; handle: Handle } | null = null;
 
@@ -29,6 +32,7 @@ function create(channel: ChatChannel) {
     channel,
     files: billFiles(),
     readBill: readerFrom(process.env),
+    readNote: noteReaderFrom(process.env),
     webLink: webLink(process.env),
   };
   return { channel, handle: createHandle(deps) };
@@ -39,15 +43,28 @@ export function readerFrom(env: Env): ChatDeps["readBill"] {
   let reader: BillReader | null = null;
   return async (bytes, ctx) => {
     try {
-      // Every call is noted with its price, so a model without one must not start.
-      costUsd({ model: env.BILL_MODEL ?? "", inputTokens: 0, outputTokens: 0, ms: 0 });
-      reader ??= createBillReader({ env });
+      reader ??= billReader(aiFrom(env));
     } catch (error) {
       const detail = error instanceof Error ? error.message : null;
       return { ok: false, reason: "ai_unavailable", usage: null, detail };
     }
     return readBill(bytes, ctx, reader);
   };
+}
+
+/** Typing goes on without the AI, so nobody waits for it as long as for a bill. */
+export function noteReaderFrom(env: Env): ChatDeps["readNote"] {
+  let reader: NoteReader | null = null;
+  return async (text, ctx) => {
+    reader ??= noteReader(aiFrom(env, NOTE_TIMEOUT_MS));
+    return reader.read(text, ctx);
+  };
+}
+
+function aiFrom(env: Env, timeoutMs?: number): AskAi {
+  // Every call is noted with its price, so a model without one must not start.
+  costUsd({ model: env.BILL_MODEL ?? "", inputTokens: 0, outputTokens: 0, ms: 0 });
+  return createAi({ env, timeoutMs });
 }
 
 /** The page logs people in on the way, see src/app/(auth)/line/page.tsx. */

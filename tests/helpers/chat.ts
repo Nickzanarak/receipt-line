@@ -1,5 +1,6 @@
 import sharp from "sharp";
 import { readBill } from "@/bill/read-bill";
+import type { NoteAnswer, NoteReader } from "@/bill/note-reader";
 import { type BillReader, BillReadError, type RawBill, type ReadErrorCode, type Usage } from "@/bill/types";
 import { createLineChannel } from "@/channels/line/channel";
 import { toIncoming } from "@/channels/line/incoming";
@@ -38,14 +39,30 @@ export async function startChat() {
   };
 
   /** What the AI answers next. The last one stays. */
-  const ai = { answers: [] as (RawBill | ReadErrorCode)[], calls: 0 };
+  const ai = {
+    answers: [] as (RawBill | ReadErrorCode)[],
+    calls: 0,
+    /** What it answers about typed text. Nothing means: it is out of order. */
+    notes: [] as (NoteAnswer | ReadErrorCode)[],
+    noteCalls: 0,
+  };
+  const next = <T,>(list: T[]): T | undefined => (list.length > 1 ? list.shift() : list[0]);
   const reader: BillReader = {
     async read() {
       ai.calls++;
-      const answer = ai.answers.length > 1 ? ai.answers.shift()! : ai.answers[0];
+      const answer = next(ai.answers);
       if (!answer) throw new Error("this test did not expect the AI to be asked");
       if (typeof answer === "string") throw new BillReadError("test", answer, usage);
       return { raw: answer, usage };
+    },
+  };
+
+  const notes: NoteReader = {
+    async read() {
+      ai.noteCalls++;
+      const answer = next(ai.notes) ?? "api";
+      if (typeof answer === "string") throw new BillReadError("test", answer, null);
+      return { items: answer.items, usage };
     },
   };
 
@@ -54,6 +71,7 @@ export async function startChat() {
     channel,
     files,
     readBill: (bytes, ctx) => readBill(bytes, ctx, reader),
+    readNote: notes.read,
     webLink: (path) => `https://receipts.example${path}`,
   };
   const run = (change: Partial<{ channel: ChatChannel }> = {}) =>

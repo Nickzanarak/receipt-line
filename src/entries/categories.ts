@@ -27,6 +27,14 @@ export function pickCategory(all: Category[], direction: Direction, name: string
   return found;
 }
 
+/** What a person means by these words: the name itself, or the only one that contains them. */
+export function findCategory(all: Category[], direction: Direction, words: string): Category | null {
+  const ours = all.filter((category) => category.direction === direction);
+  const exact = ours.find(({ name }) => name === words);
+  const similar = words.length > 1 ? ours.filter(({ name }) => name.includes(words)) : [];
+  return exact ?? (similar.length === 1 ? similar[0] : null);
+}
+
 export const namesOf = (all: Category[]) => ({
   expense: all.filter((c) => c.direction === "expense").map((c) => c.name),
   income: all.filter((c) => c.direction === "income").map((c) => c.name),

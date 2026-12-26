@@ -43,7 +43,7 @@ export function cardOf(entry: EntryView, title = titleOf(entry)): Answer {
       ? [{ ...button("edit", "ใส่ยอด"), fill: `${edit}ยอด `, main: true }, button("delete", "ลบ")]
       : [
           entry.status === "needs_review" && { ...button("confirm", "ถูกต้อง"), main: true },
-          !entry.paid && button("paid", "จ่ายแล้ว"),
+          !entry.paid && button("paid", entry.direction === "income" ? "ได้เงินแล้ว" : "จ่ายแล้ว"),
           { ...button("edit", "แก้ไข"), fill: edit },
           button("delete", "ลบ"),
         ];

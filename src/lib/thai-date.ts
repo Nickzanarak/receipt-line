@@ -61,6 +61,9 @@ export function todayInBangkok(now: Date = new Date()): IsoDate {
   return new Date(now.getTime() + BANGKOK_UTC_OFFSET_MS).toISOString().slice(0, 10);
 }
 
+export const addDays = (date: IsoDate, days: number): IsoDate =>
+  new Date(Date.parse(date) + days * 86_400_000).toISOString().slice(0, 10);
+
 /** 1-12, or 0 when the name is unknown. */
 function monthNumber(name: string): number {
   const key = name.replaceAll(".", "").toLowerCase();

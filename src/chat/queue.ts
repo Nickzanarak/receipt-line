@@ -64,6 +64,7 @@ export async function claim(db: Db, ids?: string[]): Promise<Job | null> {
       .set({
         attempts: sql`${inboundEvents.attempts} + 1`,
         lockedUntil: inMinutes(LOCK_MINUTES),
+        lastError: null,
       })
       .where(eq(inboundEvents.id, sql`(${next})`))
       .returning();
@@ -89,6 +90,33 @@ export async function finish(db: Db, job: Job, result: Finished): Promise<void> 
       // Whoever took over after our lock ran out has counted another attempt.
       .where(and(eq(inboundEvents.id, job.id), eq(inboundEvents.attempts, job.attempts))),
   );
+}
+
+/**
+ * Drops a message that its sender has taken back, unless somebody is working on
+ * it right now. Then its result has to be cleaned up afterwards.
+ */
+export async function withdraw(
+  db: Db,
+  { channel, sender, messageId }: Pick<Incoming, "channel" | "sender"> & { messageId: string },
+): Promise<"withdrawn" | "not_waiting"> {
+  const rows = await withScope(db, { queue: true }, (tx) =>
+    tx
+      .update(inboundEvents)
+      .set({ status: "done", payload: null, finishedAt: sql`now()` })
+      .where(
+        and(
+          eq(inboundEvents.channel, channel),
+          eq(inboundEvents.senderId, sender),
+          sql`${inboundEvents.payload} ->> 'messageId' = ${messageId}`,
+          sql`${inboundEvents.payload} ->> 'kind' <> 'unsent'`,
+          // Waiting for its first or for another attempt, or given up.
+          sql`(${inboundEvents.attempts} = 0 or ${inboundEvents.lastError} is not null)`,
+        ),
+      )
+      .returning({ id: inboundEvents.id }),
+  );
+  return rows.length > 0 ? "withdrawn" : "not_waiting";
 }
 
 /** Hands over, once, what this person has not been told yet. */

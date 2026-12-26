@@ -1,6 +1,6 @@
 import type { Change } from "@/entries/apply-change";
 import { parseBaht } from "@/lib/money";
-import { type IsoDate, parseThaiDate } from "@/lib/thai-date";
+import { addDays, type IsoDate, parseThaiDate } from "@/lib/thai-date";
 import { toArabicDigits } from "@/lib/thai-digits";
 
 const MOST_LETTERS = 200;
@@ -94,6 +94,3 @@ function readDate(value: string, today: IsoDate): IsoDate | null {
   }
   return null;
 }
-
-export const addDays = (date: IsoDate, days: number): IsoDate =>
-  new Date(Date.parse(date) + days * 86_400_000).toISOString().slice(0, 10);
