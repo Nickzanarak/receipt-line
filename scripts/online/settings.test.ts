@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { describe, expect, test } from "vitest";
 import { createTestDb } from "../../tests/helpers/db";
-import { appAddress, openAppLogin, readable, siteSettings, withTls } from "./settings";
+import { appAddress, openAppLogin, patiently, readable, siteSettings, withTls } from "./settings";
 
 const db = await createTestDb();
 const ADMIN = "postgresql://postgres.abcdefgh:Secret123@aws-1-ap-southeast-1.pooler.supabase.com:5432/postgres";
@@ -107,4 +107,21 @@ test("the password of a running site is only replaced on purpose", async () => {
   await openAppLogin(db, "aaaa");
   await expect(openAppLogin(db, "bbbb")).rejects.toMatchObject({ cause: { message: expect.stringContaining("--new-password") } });
   await openAppLogin(db, "bbbb", { replace: true });
+});
+
+describe("a new password that is not known everywhere yet", () => {
+  test("is tried again until it works", async () => {
+    let calls = 0;
+    const login = async () => {
+      if (++calls < 3) throw new Error("not yet");
+      return "in";
+    };
+    expect(await patiently(login, { times: 5, waitMs: 1 })).toBe("in");
+    expect(calls).toBe(3);
+  });
+
+  test("is given up in the end, with the reason", async () => {
+    const login = () => Promise.reject(new Error("invalid"));
+    await expect(patiently(login, { times: 2, waitMs: 1 })).rejects.toThrow("invalid");
+  });
 });

@@ -6,7 +6,7 @@ import { connect } from "../../src/db/client";
 import type { Env } from "../../src/lib/env";
 import { storageClient } from "../../src/storage/bill-files";
 import { openBucket } from "./bucket";
-import { missingLines, openAppLogin, readable, siteSettings } from "./settings";
+import { missingLines, openAppLogin, patiently, readable, siteSettings } from "./settings";
 
 /**
  * Prepares the online test site: `npm run online:setup`, as often as you like.
@@ -19,6 +19,19 @@ const HEADING = "# กรอกค่าหลังเครื่องหม�
 
 const read = (file: string): Env =>
   existsSync(file) ? (parseEnv(readFileSync(file, "utf8")) as Env) : {};
+
+/** Logs in as the site does. */
+async function logIn(address: string) {
+  const app = connect(address);
+  try {
+    const [login] = await app.execute<{ name: string; skips: boolean }>(
+      sql`select rolname as name, rolbypassrls or rolsuper as skips from pg_roles where rolname = current_user`,
+    );
+    return login;
+  } finally {
+    await app.$client.end();
+  }
+}
 
 async function main() {
   const isNew = !existsSync(TYPED);
@@ -42,22 +55,19 @@ async function main() {
   });
 
   console.log("2/4 ตั้งรหัสผ่านให้ตัวเว็บ");
-  const admin = connect(readable(typed.DATABASE_ADMIN_URL ?? ""));
-  const replace = Boolean(before.DATABASE_URL) || process.argv.includes("--new-password");
-  await openAppLogin(admin, new URL(settings.DATABASE_URL).password, { replace }).finally(() => admin.$client.end());
+  // Setting even the same password again shuts the running site out for a moment.
+  const works = before.DATABASE_URL ? await logIn(settings.DATABASE_URL).then(() => true, () => false) : false;
+  if (!works) {
+    const admin = connect(readable(typed.DATABASE_ADMIN_URL ?? ""));
+    const replace = Boolean(before.DATABASE_URL) || process.argv.includes("--new-password");
+    await openAppLogin(admin, new URL(settings.DATABASE_URL).password, { replace }).finally(() => admin.$client.end());
+  }
   const filled = Object.entries(settings).filter(([, value]) => value);
   writeFileSync(RESULT, filled.map(([name, value]) => `${name}=${value}\n`).join(""));
 
   console.log("3/4 ลองเข้าฐานข้อมูลแบบเดียวกับตัวเว็บ");
-  const app = connect(settings.DATABASE_URL);
-  try {
-    const [login] = await app.execute<{ name: string; skips: boolean }>(
-      sql`select rolname as name, rolbypassrls or rolsuper as skips from pg_roles where rolname = current_user`,
-    );
-    if (login.name !== "app" || login.skips) throw new Error("ตัวเว็บเข้าด้วยสิทธิ์ที่สูงเกินไป หยุดไว้ก่อน");
-  } finally {
-    await app.$client.end();
-  }
+  const login = await patiently(() => logIn(settings.DATABASE_URL));
+  if (login.name !== "app" || login.skips) throw new Error("ตัวเว็บเข้าด้วยสิทธิ์ที่สูงเกินไป หยุดไว้ก่อน");
   if (settings.SUPABASE_SECRET_KEY) {
     console.log("4/4 เตรียมที่เก็บรูปบิล");
     await openBucket(storageClient({ url: settings.SUPABASE_URL, key: settings.SUPABASE_SECRET_KEY }));

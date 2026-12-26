@@ -115,3 +115,15 @@ export async function openAppLogin(
   }
   await db.execute(sql.raw(`alter role app with login password '${password}'`));
 }
+
+/** Supabase's pooler refuses a password for a moment after it was set. */
+export async function patiently<T>(run: () => Promise<T>, { times = 6, waitMs = 5_000 } = {}): Promise<T> {
+  for (let left = times - 1; ; left--) {
+    try {
+      return await run();
+    } catch (error) {
+      if (left <= 0) throw error;
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+    }
+  }
+}
