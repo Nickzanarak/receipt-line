@@ -1,47 +1,43 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import type { PreparedFile } from "@/bill/prepare-file";
-import { buildUserText, SYSTEM_PROMPT } from "@/bill/prompt";
-import { MAX_OUTPUT_TOKENS, readWithRetry, type Reply } from "@/bill/readers/attempts";
-import { RawBillSchema, type BillReader, type Effort, type ReadContext } from "@/bill/types";
+import { askWithRetry, MAX_OUTPUT_TOKENS, type Reply } from "@/bill/readers/attempts";
+import type { AskAi, Effort, Question } from "@/bill/types";
 
 type Request = Anthropic.Beta.MessageCreateParamsNonStreaming;
 
-export function createClaudeReader(opts: {
+export function createClaudeAi(opts: {
   client: Anthropic;
   model: string;
   effort: Effort;
   timeoutMs: number;
-}): BillReader {
+}): AskAi {
   const { client, model, effort, timeoutMs } = opts;
-  return {
-    read: (file, ctx) =>
-      readWithRetry({
-        model,
-        timeoutMs,
-        errors: Anthropic,
-        ask: async (timeout) =>
-          toReply(
-            await client.beta.messages.create(buildRequest(model, effort, file, ctx), {
-              timeout,
-              maxRetries: 0,
-            }),
-          ),
-      }),
-  };
+  return (question) =>
+    askWithRetry({
+      model,
+      schema: question.schema,
+      timeoutMs,
+      errors: Anthropic,
+      ask: async (timeout) =>
+        toReply(
+          await client.beta.messages.create(buildRequest(model, effort, question), {
+            timeout,
+            maxRetries: 0,
+          }),
+        ),
+    });
 }
 
-function buildRequest(model: string, effort: Effort, file: PreparedFile, ctx: ReadContext): Request {
+function buildRequest<T>(model: string, effort: Effort, { system, file, text, schema }: Question<T>): Request {
   const request: Request = {
     model,
     max_tokens: MAX_OUTPUT_TOKENS,
-    system: SYSTEM_PROMPT,
-    messages: [
-      { role: "user", content: [toBlock(file), { type: "text", text: buildUserText(ctx) }] },
-    ],
+    system,
+    messages: [{ role: "user", content: [...(file ? [toBlock(file)] : []), { type: "text", text }] }],
     output_config: {
       effort: effort === "none" ? "low" : effort,
-      format: betaZodOutputFormat(RawBillSchema),
+      format: betaZodOutputFormat(schema),
     },
   };
   if (model.startsWith("claude-haiku")) {

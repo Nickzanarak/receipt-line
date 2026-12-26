@@ -2,65 +2,57 @@ import OpenAI from "openai";
 import { zodResponseFormat } from "openai/helpers/zod";
 import { z } from "zod";
 import type { PreparedFile } from "@/bill/prepare-file";
-import { buildUserText, SYSTEM_PROMPT } from "@/bill/prompt";
-import { MAX_OUTPUT_TOKENS, readWithRetry, type Reply } from "@/bill/readers/attempts";
-import {
-  BillReadError,
-  RawBillSchema,
-  type BillReader,
-  type Effort,
-  type ReadContext,
-} from "@/bill/types";
+import { askWithRetry, MAX_OUTPUT_TOKENS, type Reply } from "@/bill/readers/attempts";
+import { type AskAi, BillReadError, type Effort, type Question } from "@/bill/types";
 
 type Request = OpenAI.ChatCompletionCreateParamsNonStreaming;
 
 /** Providers that accept OpenAI-style Chat Completions requests, each with its own dialect. */
 export type ChatProvider = "openai" | "gemini" | "zai";
 
-export function createChatReader(opts: {
+export function createChatAi(opts: {
   client: OpenAI;
   provider: ChatProvider;
   model: string;
   effort: Effort;
   timeoutMs: number;
-}): BillReader {
+}): AskAi {
   const { client, provider, model, effort, timeoutMs } = opts;
-  return {
-    async read(file, ctx) {
-      // Only OpenAI documents PDF input for this kind of request.
-      if (file.kind === "pdf" && provider !== "openai") {
-        throw new BillReadError(model, "unsupported_file", null);
-      }
-      const request: Request = {
-        model,
-        messages: buildMessages(provider, file, ctx),
-        ...dialect(provider, effort),
-      };
-      return readWithRetry({
-        model,
-        timeoutMs,
-        errors: OpenAI,
-        ask: async (timeout) =>
-          toReply(await client.chat.completions.create(request, { timeout, maxRetries: 0 })),
-      });
-    },
+  return async (question) => {
+    // Only OpenAI documents PDF input for this kind of request.
+    if (question.file?.kind === "pdf" && provider !== "openai") {
+      throw new BillReadError(model, "unsupported_file", null);
+    }
+    const request: Request = {
+      model,
+      messages: buildMessages(provider, question),
+      ...dialect(provider, effort, question),
+    };
+    return askWithRetry({
+      model,
+      schema: question.schema,
+      timeoutMs,
+      errors: OpenAI,
+      ask: async (timeout) =>
+        toReply(await client.chat.completions.create(request, { timeout, maxRetries: 0 })),
+    });
   };
 }
 
-function dialect(provider: ChatProvider, effort: Effort): Partial<Request> {
+function dialect<T>(provider: ChatProvider, effort: Effort, { schema, name }: Question<T>): Partial<Request> {
   switch (provider) {
     case "openai":
       return {
         max_completion_tokens: MAX_OUTPUT_TOKENS,
         reasoning_effort: effort,
-        response_format: zodResponseFormat(RawBillSchema, "bill"),
+        response_format: zodResponseFormat(schema, name),
         store: false,
       };
     case "gemini":
       return {
         max_completion_tokens: MAX_OUTPUT_TOKENS,
         reasoning_effort: effort === "none" ? "minimal" : effort,
-        response_format: zodResponseFormat(RawBillSchema, "bill"),
+        response_format: zodResponseFormat(schema, name),
       };
     case "zai": {
       // `thinking` is Z.ai's own setting, unknown to the OpenAI types.
@@ -73,22 +65,19 @@ function dialect(provider: ChatProvider, effort: Effort): Partial<Request> {
   }
 }
 
-function buildMessages(
-  provider: ChatProvider,
-  file: PreparedFile,
-  ctx: ReadContext,
-): Request["messages"] {
+function buildMessages<T>(provider: ChatProvider, question: Question<T>): Request["messages"] {
+  const { system, file, text } = question;
   return [
-    { role: "system", content: provider === "zai" ? PROMPT_WITH_SCHEMA : SYSTEM_PROMPT },
-    { role: "user", content: [toPart(file), { type: "text", text: buildUserText(ctx) }] },
+    { role: "system", content: provider === "zai" ? withSchema(question) : system },
+    { role: "user", content: [...(file ? [toPart(file)] : []), { type: "text", text }] },
   ];
 }
 
 /** For providers that cannot be given a schema to enforce. */
-const PROMPT_WITH_SCHEMA = `${SYSTEM_PROMPT}
+const withSchema = <T>({ system, schema }: Question<T>) => `${system}
 
 Answer with one JSON object and nothing else. It must match this JSON Schema:
-${JSON.stringify(z.toJSONSchema(RawBillSchema))}`;
+${JSON.stringify(z.toJSONSchema(schema))}`;
 
 function toPart(file: PreparedFile): OpenAI.ChatCompletionContentPart {
   return file.kind === "pdf"

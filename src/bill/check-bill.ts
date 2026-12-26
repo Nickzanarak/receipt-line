@@ -282,17 +282,17 @@ function pickCategory(category: string, allowed: string[]): string {
 }
 
 /** Whether `vat` is the 7% inside `gross`, or less when only some goods may be taxed. */
-function vatAgrees(gross: Satang, vat: Satang, someUntaxed: boolean): boolean {
+export function vatAgrees(gross: Satang, vat: Satang, someUntaxed: boolean): boolean {
   const difference = (gross * 7) / 107 - vat;
   return vat > 0 && difference >= -VAT_TOLERANCE && (someUntaxed || difference <= VAT_TOLERANCE);
 }
 
 /** The most VAT a bill can carry. Vouchers taken off after VAT count as part of the price. */
-function highestVat(price: Satang): Satang {
+export function highestVat(price: Satang): Satang {
   return ((price + ROUNDING_TOLERANCE) * 7) / 107 + VAT_TOLERANCE;
 }
 
-function isClose(a: Satang, b: Satang): boolean {
+export function isClose(a: Satang, b: Satang): boolean {
   return Math.abs(a - b) <= ROUNDING_TOLERANCE;
 }
 

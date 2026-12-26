@@ -1,0 +1,87 @@
+import { describe, expect, test } from "vitest";
+import { parseChange } from "@/chat/parse-change";
+
+const TODAY = "2026-12-26";
+const change = (text: string) => {
+  const parsed = parseChange(text, TODAY);
+  return parsed.kind === "change" ? parsed.change : parsed.kind;
+};
+
+describe("a correction", () => {
+  test.each([
+    ["ยอด 1,248", { total: 124800 }],
+    ["ยอดจริง 1,248", { total: 124800 }],
+    ["ยอดเงิน: 1248.50 บาท", { total: 124850 }],
+    ["ยอด ๑,๒๔๘", { total: 124800 }],
+    ["ราคา=99", { total: 9900 }],
+    ["1,248", { total: 124800 }],
+    ["1248 บาท", { total: 124800 }],
+    ["แก้ ยอด 1,248", { total: 124800 }],
+    ["แก้ไขยอด 1,248", { total: 124800 }],
+    ["แก้ยอดเป็น 1,248", { total: 124800 }],
+    ["ร้าน แม็คโคร สาขาบางนา", { vendorName: "แม็คโคร สาขาบางนา" }],
+    ["ชื่อร้าน เจ๊หมวย", { vendorName: "เจ๊หมวย" }],
+    ["รายละเอียด ผักกาด", { description: "ผักกาด" }],
+    ["หมวด ขนส่ง", { category: "ขนส่ง" }],
+    ["เลขที่ INV-001", { docNumber: "INV-001" }],
+    ["เลขที่ใบกำกับ INV-001", { docNumber: "INV-001" }],
+    ["จ่ายแล้ว", { paid: true }],
+    ["ยังไม่ได้จ่าย", { paid: false }],
+    ["ยังไม่จ่าย", { paid: false }],
+    ["รายรับ", { direction: "income" }],
+    ["เงินออก", { direction: "expense" }],
+    ["วันที่ 24/12/69", { docDate: "2026-12-24" }],
+    ["วันที่ 24 ธ.ค. 2569", { docDate: "2026-12-24" }],
+    ["วันที่ 24/12", { docDate: "2026-12-24" }],
+    ["วันที่ 24 ธ.ค.", { docDate: "2026-12-24" }],
+    // The next one is still to come, so it was last year's.
+    ["วันที่ 30/12", { docDate: "2025-12-30" }],
+    ["วันที่ เมื่อวาน", { docDate: "2026-12-25" }],
+    ["วันที่ วันนี้", { docDate: "2026-12-26" }],
+    ["วันที่ 24", { docDate: "2026-12-24" }],
+    ["วันที่ 30", { docDate: "2026-11-30" }],
+  ])("%s", (text, expected) => {
+    expect(change(text)).toEqual(expected);
+  });
+
+  test("can have several lines", () => {
+    expect(change("ยอด 100\nร้าน เจ๊หมวย\n\nวันที่ 1/12")).toEqual({
+      total: 10000,
+      vendorName: "เจ๊หมวย",
+      docDate: "2026-12-01",
+    });
+  });
+});
+
+test.each([
+  ["ลบ", "delete"],
+  ["ลบรายการนี้", "delete"],
+  ["ลบ บิล", "delete"],
+  ["ถูกต้อง", "confirm"],
+  ["ถูกแล้ว", "confirm"],
+  ["โอเค", "confirm"],
+])("%s is %s", (text, kind) => {
+  expect(change(text)).toBe(kind);
+});
+
+test.each([
+  "",
+  "ยอด",
+  "ยอด เยอะมาก",
+  "ยอด 0",
+  "ยอด -5",
+  "ยอด 100 ร้าน แม็คโคร",
+  "ร้าน",
+  "วันที่ 31/2",
+  "วันที่ 32",
+  "ผิดนะ",
+  "ยอด 100\nอะไรก็ไม่รู้",
+  "ร้านนี้อร่อย",
+  "กาแฟ 65",
+])("%j is not understood, so nothing changes", (text) => {
+  expect(change(text)).toBe("unknown");
+});
+
+test("a very long value is cut to what a card can show", () => {
+  expect(change(`ร้าน ${"ก".repeat(500)}`)).toEqual({ vendorName: "ก".repeat(200) });
+});

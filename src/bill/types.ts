@@ -86,6 +86,19 @@ export interface Usage {
 /** How hard the AI thinks before answering. "none" is as little as the model allows. */
 export type Effort = "none" | "low" | "medium" | "high";
 
+/** One question to an AI whose answer must fit a schema. */
+export interface Question<T> {
+  system: string;
+  text: string;
+  file?: PreparedFile;
+  schema: z.ZodType<T>;
+  /** A name for the schema, for providers that want one. */
+  name: string;
+}
+
+/** Throws BillReadError when the AI gives no usable answer. */
+export type AskAi = <T>(question: Question<T>) => Promise<{ answer: T; usage: Usage }>;
+
 export interface BillReader {
   /** Throws BillReadError when the AI gives no usable answer. */
   read(file: PreparedFile, ctx: ReadContext): Promise<{ raw: RawBill; usage: Usage }>;

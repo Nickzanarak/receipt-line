@@ -1,10 +1,5 @@
-import {
-  BillReadError,
-  RawBillSchema,
-  type RawBill,
-  type ReadErrorCode,
-  type Usage,
-} from "@/bill/types";
+import type { z } from "zod";
+import { BillReadError, type ReadErrorCode, type Usage } from "@/bill/types";
 
 /** Room for the answer plus any thinking the model does first. */
 export const MAX_OUTPUT_TOKENS = 16_000;
@@ -25,8 +20,9 @@ export interface SdkErrors {
   APIConnectionTimeoutError: new (...args: never[]) => Error;
 }
 
-interface Options {
+interface Options<T> {
   model: string;
+  schema: z.ZodType<T>;
   timeoutMs: number;
   errors: SdkErrors;
   ask: (timeoutMs: number) => Promise<Reply>;
@@ -36,7 +32,7 @@ interface Options {
  * Asks once, and once more when the answer does not fit the schema.
  * Both attempts share the time budget, because a customer is waiting.
  */
-export async function readWithRetry({ model, timeoutMs, errors, ask }: Options) {
+export async function askWithRetry<T>({ model, schema, timeoutMs, errors, ask }: Options<T>) {
   const startedAt = Date.now();
   const usage: Usage = { model, inputTokens: 0, outputTokens: 0, ms: 0 };
   let timeLeft = timeoutMs;
@@ -64,8 +60,8 @@ export async function readWithRetry({ model, timeoutMs, errors, ask }: Options) 
     timeLeft = timeoutMs - usage.ms;
 
     if ("text" in reply.outcome) {
-      const raw = parseRawBill(reply.outcome.text);
-      if (raw) return { raw, usage };
+      const parsed = parseAnswer(reply.outcome.text, schema);
+      if (parsed) return { answer: parsed.data, usage };
     } else if (reply.outcome.failed !== "schema") {
       throw new BillReadError(model, reply.outcome.failed, usage);
     }
@@ -74,10 +70,11 @@ export async function readWithRetry({ model, timeoutMs, errors, ask }: Options) 
 }
 
 /** Models may wrap the JSON in a code fence or markers, so take the outermost braces. */
-function parseRawBill(text: string): RawBill | null {
+function parseAnswer<T>(text: string, schema: z.ZodType<T>): { data: T } | null {
   try {
     const json: unknown = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
-    return RawBillSchema.safeParse(json).data ?? null;
+    const parsed = schema.safeParse(json);
+    return parsed.success ? parsed : null;
   } catch {
     return null;
   }
