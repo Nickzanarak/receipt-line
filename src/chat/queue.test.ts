@@ -1,6 +1,6 @@
 import { eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, test } from "vitest";
-import { claim, finish, forgetOld, receive, takeUndelivered } from "@/chat/queue";
+import { claim, finish, forgetOld, pack, receive } from "@/chat/queue";
 import type { Answer, Incoming } from "@/chat/types";
 import { inboundEvents } from "@/db/schema";
 import { withScope } from "@/db/scope";
@@ -123,10 +123,24 @@ describe("answers that could not be delivered", () => {
       const job = await claim(db);
       await finish(db, job!, { status: "done", undelivered: [answer(words)] });
     }
-    expect(await takeUndelivered(db, { channel: "line", sender: "U2" })).toEqual([]);
-    const mine = { channel: "line", sender: "U1" } as const;
-    expect(await takeUndelivered(db, mine)).toEqual([answer("หนึ่ง"), answer("สอง")]);
-    expect(await takeUndelivered(db, mine)).toEqual([]);
+    const next = async (sender: string) => {
+      const ids = await receive(db, [text({ sender })]);
+      return pack(db, (await claim(db, ids))!, [answer("ใหม่")], { most: 5, businessId });
+    };
+    expect(await next("U2")).toEqual([answer("ใหม่")]);
+    expect(await next("U1")).toEqual([answer("หนึ่ง"), answer("สอง"), answer("ใหม่")]);
+    expect(await next("U1")).toEqual([answer("ใหม่")]);
+  });
+
+  test("stay where they are when another worker took over", async () => {
+    await receive(db, [text()]);
+    await finish(db, (await claim(db))!, { status: "done", undelivered: [answer("หนึ่ง")] });
+    const ids = await receive(db, [text()]);
+    const slow = (await claim(db, ids))!;
+    await db.update(inboundEvents).set({ lockedUntil: null });
+    const other = (await claim(db, ids))!;
+    await expect(pack(db, slow, [answer("ใหม่")], { most: 5 })).rejects.toThrow();
+    expect(await pack(db, other, [answer("ใหม่")], { most: 5 })).toHaveLength(2);
   });
 });
 
@@ -138,12 +152,13 @@ test("after 30 days nothing is left of what people said", async () => {
     .set({
       status: "failed",
       undelivered: [{ kind: "text", text: "ความลับ" }],
+      outbox: [{ kind: "text", text: "ความลับ" }],
       createdAt: sql`now() - interval '31 days'`,
     })
     .where(eq(inboundEvents.id, old.id));
   await forgetOld(db);
   expect(await rows()).toMatchObject([
-    { id: old.id, payload: null, undelivered: null, senderId: null },
+    { id: old.id, payload: null, undelivered: null, outbox: null, senderId: null },
     { id: recent.id, payload: { kind: "text" }, senderId: "U1" },
   ]);
 });

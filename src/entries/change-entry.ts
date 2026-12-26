@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, gt, sql } from "drizzle-orm";
 import { union } from "drizzle-orm/pg-core";
 import { auditLog, channelMessages, files, transactions } from "@/db/schema";
 import type { Tx } from "@/db/scope";
@@ -8,23 +8,32 @@ import { categoriesOf, findCategory, pickCategory } from "@/entries/categories";
 import { type EntryRow, type EntryView, getEntry, type Who } from "@/entries/entry";
 
 export type Changed =
-  /** Also when there was nothing left to do. Whether it is in the trash is in the entry. */
-  | { ok: true; entry: EntryView }
+  /**
+   * Also when there was nothing left to do. Whether it is in the trash is in the
+   * entry. `outdated` when they have said something else about it since.
+   */
+  | { ok: true; entry: EntryView; outdated?: true }
   /** Does not exist, was deleted for good, or belongs to somebody else. */
   | { ok: false; why: "not_found" }
   | { ok: false; why: "no_such_category"; categories: string[] };
+
+/** Somebody who changes an entry, and when they said so. Without a time it is now. */
+export interface By extends Who {
+  askedAt?: Date;
+}
 
 type History = Record<string, { from: unknown; to: unknown }>;
 
 /** Applies what the customer says about an entry. One in the trash stays as it is. */
 export async function changeEntry(
   tx: Tx,
-  who: Who,
+  who: By,
   id: string,
   { category, ...change }: Change,
 ): Promise<Changed> {
   const before = await lock(tx, who, id);
   if (!before) return { ok: false, why: "not_found" };
+  if (await isOutdated(tx, who, id)) return shown(tx, id, { outdated: true });
   if (before.deletedAt) return shown(tx, id);
 
   const next = applyChange(before, change);
@@ -47,9 +56,10 @@ export async function changeEntry(
 }
 
 /** The customer has looked at what was in doubt, and it is right. */
-export async function confirmEntry(tx: Tx, who: Who, id: string): Promise<Changed> {
+export async function confirmEntry(tx: Tx, who: By, id: string): Promise<Changed> {
   const before = await lock(tx, who, id);
   if (!before) return { ok: false, why: "not_found" };
+  if (await isOutdated(tx, who, id)) return shown(tx, id, { outdated: true });
   if (!before.deletedAt && before.status === "needs_review") {
     const next = { status: "saved", doubts: [] } as const;
     const history = { status: { from: before.status, to: next.status }, doubts: { from: before.doubts, to: [] } };
@@ -58,16 +68,18 @@ export async function confirmEntry(tx: Tx, who: Who, id: string): Promise<Change
   return shown(tx, id);
 }
 
-export async function trashEntry(tx: Tx, who: Who, id: string): Promise<Changed> {
+export async function trashEntry(tx: Tx, who: By, id: string): Promise<Changed> {
   const before = await lock(tx, who, id);
   if (!before) return { ok: false, why: "not_found" };
+  if (await isOutdated(tx, who, id)) return shown(tx, id, { outdated: true });
   if (!before.deletedAt) await write(tx, who, id, "delete", { deletedAt: new Date() }, {});
   return shown(tx, id);
 }
 
-export async function restoreEntry(tx: Tx, who: Who, id: string): Promise<Changed> {
+export async function restoreEntry(tx: Tx, who: By, id: string): Promise<Changed> {
   const before = await lock(tx, who, id);
   if (!before) return { ok: false, why: "not_found" };
+  if (await isOutdated(tx, who, id)) return shown(tx, id, { outdated: true });
   if (before.deletedAt) await write(tx, who, id, "restore", { deletedAt: null }, {});
   return shown(tx, id);
 }
@@ -144,19 +156,30 @@ async function lock(tx: Tx, { businessId }: Who, id: string): Promise<EntryRow |
 
 async function write(
   tx: Tx,
-  { userId, businessId }: Who,
+  { userId, businessId, askedAt = new Date() }: By,
   id: string,
   action: string,
   values: Partial<EntryRow>,
   changes: History,
 ) {
   await tx.update(transactions).set(values).where(eq(transactions.id, id));
-  await tx.insert(auditLog).values({ businessId, userId, transactionId: id, action, changes });
+  await tx.insert(auditLog).values({ businessId, userId, transactionId: id, action, changes, askedAt });
 }
 
-async function shown(tx: Tx, id: string): Promise<Changed> {
+/** Whether something they said later has been done already. */
+async function isOutdated(tx: Tx, { businessId, askedAt }: By, id: string): Promise<boolean> {
+  if (!askedAt) return false;
+  const since = and(
+    eq(auditLog.businessId, businessId),
+    eq(auditLog.transactionId, id),
+    gt(auditLog.askedAt, askedAt),
+  );
+  return (await tx.$count(auditLog, since)) > 0;
+}
+
+async function shown(tx: Tx, id: string, more: { outdated?: true } = {}): Promise<Changed> {
   const entry = await getEntry(tx, id);
-  return entry ? { ok: true, entry } : { ok: false, why: "not_found" };
+  return entry ? { ok: true, entry, ...more } : { ok: false, why: "not_found" };
 }
 
 const FIELDS = [

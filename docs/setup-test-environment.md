@@ -51,7 +51,7 @@
 
 ช่องที่ยังเป็นสถานะ **Developing** มีแค่คุณกับคนที่เพิ่มเป็น Tester ที่ล็อกอินได้ ให้คงไว้แบบนี้ระหว่างทดสอบ (เปลี่ยนเป็น Published แล้วย้อนกลับไม่ได้)
 
-LINE Official Account ทำตอนสร้างบอท (ส่วน C) และต้องเลือก **provider เดียวกันนี้** ตอนเปิด Messaging API เพราะเปลี่ยนทีหลังไม่ได้
+LINE Official Account ทำตาม [คู่มือเปิดใช้บอท](setup-line-bot.md) และต้องเลือก **provider เดียวกันนี้** ตอนเปิด Messaging API เพราะเปลี่ยนทีหลังไม่ได้
 
 ## 6. รหัสเชิญ
 `npm run invites:online -- 1`

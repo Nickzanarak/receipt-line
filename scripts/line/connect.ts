@@ -16,6 +16,8 @@ async function main() {
     picture: await readFile("scripts/line/menu.jpg"),
     webAddress: `https://liff.line.me/${NEXT_PUBLIC_LIFF_ID}?next=%2Fapp`,
   });
+  // LINE does not tell whether this one is on.
+  console.log("ตรวจด้วยตาว่าเปิด Webhook redelivery แล้ว ในแท็บ Messaging API ของ LINE Developers Console (ถ้าปิดไว้ ข้อความจะหายเมื่อเว็บล่ม)");
   if (left.length === 0) return console.log("เรียบร้อย ลองส่งข้อความหาบอทได้เลย");
   console.log(`ตั้งที่อยู่และเมนูแล้ว ยังเหลือ:\n${left.map((line) => `- ${line}`).join("\n")}`);
 }

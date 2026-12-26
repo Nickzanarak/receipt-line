@@ -2,7 +2,7 @@ import type { Actor } from "@/auth/actor";
 import { trustedItems } from "@/bill/note-reader";
 import { BillReadError, type Usage } from "@/bill/types";
 import { cardOf } from "@/chat/actions";
-import { answerChange } from "@/chat/change-answer";
+import { answerChange, answerConfirm } from "@/chat/change-answer";
 import type { ChatDeps } from "@/chat/handle";
 import { answerMenu, menuWord } from "@/chat/menu";
 import { type ParsedChange, parseChange } from "@/chat/parse-change";
@@ -13,7 +13,7 @@ import { type Tx, withScope } from "@/db/scope";
 import { NOTE, NOTE_UNCLEAR, noteUsage } from "@/entries/ai-usage";
 import type { Change } from "@/entries/apply-change";
 import { categoriesOf, type Category, namesOf, pickCategory } from "@/entries/categories";
-import { changeEntry, confirmEntry, entryByShortName, entryOfMessage, trashEntry } from "@/entries/change-entry";
+import { type By, changeEntry, confirmEntry, entryByShortName, entryOfMessage, trashEntry } from "@/entries/change-entry";
 import { entriesOfMessage } from "@/entries/entry";
 import { hasTypedTooMuch, type NewNote, saveNotes, usualCategory } from "@/entries/save-notes";
 import { logError } from "@/lib/log";
@@ -34,19 +34,21 @@ export async function handleText(deps: ChatDeps, actor: Actor, message: TextMess
   const text = message.text.trim();
   const menu = menuWord(text);
   if (menu) return answerMenu(deps, actor, menu);
-  const today = todayInBangkok();
+  // The day on which they wrote it. We may only get to it on the next.
+  const today = todayInBangkok(new Date(message.at));
+  const by = { ...actor, askedAt: new Date(message.at) };
 
   const named = NAMED_ENTRY.exec(text);
   if (named) {
     const [, verb, start, rest] = named;
     const id = await asThem((tx) => entryByShortName(tx, actor, start.toLowerCase()));
     if (!id) return [SAY.notFound];
-    return change(deps, actor, id, verb === "ลบ" ? { kind: "delete" } : parseChange(rest, today));
+    return change(deps, by, id, verb === "ลบ" ? { kind: "delete" } : parseChange(rest, today));
   }
   const { channel, repliesTo } = message;
   const about = repliesTo ? await asThem((tx) => entryOfMessage(tx, actor, { channel, messageId: repliesTo })) : null;
   if (about === "several") return [SAY.whichEntry];
-  if (about) return change(deps, actor, about, parseChange(text, today));
+  if (about) return change(deps, by, about, parseChange(text, today));
   if (isAboutAnEntry(text, today)) return [repliesTo ? SAY.notFound : SAY.whichEntry];
 
   const saved = await asThem((tx) => entriesOfMessage(tx, message, { withDeleted: true }));
@@ -54,16 +56,16 @@ export async function handleText(deps: ChatDeps, actor: Actor, message: TextMess
   return note(deps, actor, message, parseNote(text), today);
 }
 
-async function change({ db }: ChatDeps, actor: Actor, id: string, wanted: ParsedChange): Promise<Answer[]> {
+async function change({ db }: ChatDeps, by: By, id: string, wanted: ParsedChange): Promise<Answer[]> {
   if (wanted.kind === "unknown") return [SAY.howToChange];
-  return withScope(db, { userId: actor.userId }, async (tx) => {
+  return withScope(db, { userId: by.userId }, async (tx) => {
     switch (wanted.kind) {
       case "delete":
-        return answerChange(await trashEntry(tx, actor, id));
+        return answerChange(await trashEntry(tx, by, id));
       case "confirm":
-        return answerChange(await confirmEntry(tx, actor, id), "✅ ยืนยันแล้ว");
+        return answerConfirm(await confirmEntry(tx, by, id));
       case "change":
-        return answerChange(await changeEntry(tx, actor, id, wanted.change), "✏️ แก้ไขแล้ว");
+        return answerChange(await changeEntry(tx, by, id, wanted.change), "✏️ แก้ไขแล้ว");
     }
   });
 }
@@ -93,6 +95,10 @@ async function note(
       return [SAY.whatFor];
     case "only_name":
       return [askAmount(parsed.name)];
+    case "in_words":
+      return [SAY.inDigits];
+    case "price_each":
+      return [SAY.wholeAmount];
     case "too_many":
       return [SAY.tooMany];
   }

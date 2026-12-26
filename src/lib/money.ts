@@ -21,6 +21,19 @@ export function parseBaht(text: string): Satang | null {
   return sign === "-" && satang !== 0 ? -satang : satang;
 }
 
+/**
+ * An amount that somebody typed. Longer numbers, and those with a leading 0,
+ * are those of phones and accounts.
+ */
+export function parseTypedBaht(text: string): Satang | null {
+  const word = toArabicDigits(text).trim();
+  if (/^[-+]?0\d/.test(word) || word.replace(/\..*/, "").replace(/\D/g, "").length > 8) return null;
+  return parseBaht(word);
+}
+
+/** "5 พัน" and "1.5k": the number alone is not the amount. */
+export const IN_WORDS = /\d\s*(?:ร้อย|พัน(?!ธุ์)|หมื่น|แสน|ล้าน|k(?![a-z]))/i;
+
 export function formatBaht(value: Satang): string {
   const digits = String(Math.abs(value)).padStart(3, "0");
   const baht = digits.slice(0, -2).replace(/\B(?=(\d{3})+$)/g, ",");

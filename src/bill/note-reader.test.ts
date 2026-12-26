@@ -38,6 +38,12 @@ describe("an answer of the AI is only used", () => {
     expect(trust("ขายกาแฟ 1200", item())).toEqual([]);
     expect(trust("ขายกาแฟ", item({ amount: "" }))).toEqual([]);
     expect(trust("ขายกาแฟ -5", item({ amount: "-5" }))).toEqual([]);
+    // Five thousand is not five.
+    for (const text of ["ค่าเช่า 5 พัน", "ค่าเช่า 5k", "ค่าเช่า 5 หมื่น", "5ร้อย"]) {
+      expect(trust(text, item({ amount: "5" }))).toEqual([]);
+    }
+    expect(trust("โทร 081 234 5678", item({ amount: "234" }))).toEqual([]);
+    expect(trust("โทร 081-234 5678", item({ amount: "5678" }))).toEqual([]);
   });
 
   test("with as many amounts as the person wrote", () => {
@@ -59,6 +65,12 @@ describe("an answer of the AI is only used", () => {
     expect(day("เมื่อวานขายกาแฟ 120", item({ date: "2026-12-20" }))).toEqual(["2026-12-20"]);
     // Which of the two was yesterday?
     expect(day("กาแฟ 120 เมื่อวาน ชา 120", item(), item())).toEqual(["2026-12-26", "2026-12-26"]);
+  });
+
+  test("as not paid when the message says so, unless it can mean one of several", () => {
+    expect(trust("ขายกาแฟ 120", item())).toMatchObject([{ paid: true }]);
+    expect(trust("ขายกาแฟ 120 ยังไม่ได้เงิน", item())).toMatchObject([{ paid: false }]);
+    expect(trust("กาแฟ 120 ชา 120 ค้างจ่าย", item(), item())).toEqual([]);
   });
 
   test("with a description", () => {

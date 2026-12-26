@@ -41,6 +41,11 @@ describe("an event of LINE becomes", () => {
     expect(toIncoming(event)).toEqual({ ...from, ...expected });
   });
 
+  test("text that the database can keep, whatever is in it", () => {
+    const event = message({ type: "text", text: "กาแฟ\0 65 \ud83d" });
+    expect(toIncoming(event)).toMatchObject({ text: "กาแฟ 65 \ufffd" });
+  });
+
   test("a message that was taken back, which cannot be answered", () => {
     const rest = { ...base, replyToken: undefined };
     expect(toIncoming({ ...rest, type: "unsend", unsend: { messageId: "m1" } })).toEqual({

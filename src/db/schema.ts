@@ -350,6 +350,8 @@ export const inboundEvents = pgTable(
     payload: jsonb().$type<Incoming>(),
     /** Answers we could not send, for the next time this person writes. */
     undelivered: jsonb().$type<Answer[]>(),
+    /** What we are sending. Another attempt sends exactly this instead of doing the work again. */
+    outbox: jsonb().$type<Answer[]>(),
     status: eventStatus().notNull().default("pending"),
     attempts: smallint().notNull().default(0),
     /** Nobody else may take it until then: someone is working on it, or it has to wait. */
@@ -407,6 +409,8 @@ export const auditLog = pgTable(
     transactionId: uuid(),
     action: text().notNull(),
     changes: jsonb().$type<Record<string, { from: unknown; to: unknown }>>().notNull(),
+    /** When the person said so. We may have come to it later, and in another order. */
+    askedAt: moment(),
     createdAt: createdAt(),
   },
   (t) => [

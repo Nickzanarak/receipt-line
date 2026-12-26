@@ -79,6 +79,12 @@ describe("a file", () => {
     expect(await channel.download(id)).toBe("gone");
   });
 
+  test("that LINE does not have any more is something else", async () => {
+    await channel.busy("U1");
+    state().failures = [404];
+    expect(await channel.download(send(new Uint8Array([1])))).toBe("not_found");
+  });
+
   test("over 10 MB is not taken into memory", async () => {
     expect(await channel.download(send(new Uint8Array(10 * 1024 * 1024)))).toBeInstanceOf(Uint8Array);
     expect(await channel.download(send(new Uint8Array(10 * 1024 * 1024 + 1)))).toBe("too_large");

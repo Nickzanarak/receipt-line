@@ -47,11 +47,11 @@ function contentOf({ type, message, postback, unsend }: Event): Content | null {
       }
       if (message?.type === "text" && message.text !== undefined) {
         const { id: messageId, text, quotedMessageId: repliesTo = null } = message;
-        return { kind: "text", messageId, text, repliesTo };
+        return { kind: "text", messageId, text: storable(text), repliesTo };
       }
       return { kind: "other" };
     case "postback":
-      return postback ? { kind: "button", action: postback.data } : null;
+      return postback ? { kind: "button", action: storable(postback.data) } : null;
     case "follow":
       return { kind: "hello" };
     case "unsend":
@@ -60,3 +60,6 @@ function contentOf({ type, message, postback, unsend }: Event): Content | null {
       return null;
   }
 }
+
+/** Postgres refuses these two, and with them every other event of the same delivery. */
+const storable = (text: string) => text.replaceAll("\0", "").toWellFormed();

@@ -12,6 +12,9 @@ export interface Job {
   /** Counts this one, so 1 at the first attempt. */
   attempts: number;
   incoming: Incoming;
+  /** What an earlier attempt worked out and could not send. */
+  outbox: Answer[] | null;
+  businessId: string | null;
 }
 
 export type Finished = { businessId?: string } & (
@@ -69,7 +72,9 @@ export async function claim(db: Db, ids?: string[]): Promise<Job | null> {
       .where(eq(inboundEvents.id, sql`(${next})`))
       .returning();
   });
-  return row?.payload ? { id: row.id, attempts: row.attempts, incoming: row.payload } : null;
+  if (!row?.payload) return null;
+  const { id, attempts, payload: incoming, outbox, businessId } = row;
+  return { id, attempts, incoming, outbox, businessId };
 }
 
 export async function finish(db: Db, job: Job, result: Finished): Promise<void> {
@@ -84,7 +89,7 @@ export async function finish(db: Db, job: Job, result: Finished): Promise<void> 
         lockedUntil: isOver ? null : inMinutes(result.minutes),
         finishedAt: isOver ? sql`now()` : null,
         lastError: status === "done" ? null : result.error,
-        ...(isOver ? { undelivered: result.undelivered?.length ? result.undelivered : null } : {}),
+        ...(isOver ? { outbox: null, undelivered: result.undelivered?.length ? result.undelivered : null } : {}),
         ...(status === "done" ? { payload: null } : {}),
       })
       // Whoever took over after our lock ran out has counted another attempt.
@@ -103,7 +108,7 @@ export async function withdraw(
   const rows = await withScope(db, { queue: true }, (tx) =>
     tx
       .update(inboundEvents)
-      .set({ status: "done", payload: null, finishedAt: sql`now()` })
+      .set({ status: "done", payload: null, outbox: null, finishedAt: sql`now()` })
       .where(
         and(
           eq(inboundEvents.channel, channel),
@@ -119,13 +124,18 @@ export async function withdraw(
   return rows.length > 0 ? "withdrawn" : "not_waiting";
 }
 
-/** Hands over, once, what this person has not been told yet. */
-export function takeUndelivered(
+/**
+ * Puts together what this person gets now: what they have not been told yet, and
+ * these answers. It stays with the event, so that every attempt sends the same.
+ */
+export function pack(
   db: Db,
-  { channel, sender }: Pick<Incoming, "channel" | "sender">,
+  { id, attempts, incoming: { channel, sender } }: Job,
+  answers: Answer[],
+  { most, businessId }: { most: number; businessId?: string },
 ): Promise<Answer[]> {
   return withScope(db, { queue: true }, async (tx) => {
-    const rows = await tx
+    const waiting = await tx
       .select({ id: inboundEvents.id, answers: inboundEvents.undelivered })
       .from(inboundEvents)
       .where(
@@ -137,26 +147,24 @@ export function takeUndelivered(
       )
       .orderBy(asc(inboundEvents.createdAt))
       .for("update");
-    if (rows.length === 0) return [];
-    await tx
+    if (waiting.length > 0) {
+      const ids = waiting.map((row) => row.id);
+      await tx.update(inboundEvents).set({ undelivered: null }).where(inArray(inboundEvents.id, ids));
+    }
+    const outbox = [...waiting.flatMap((row) => row.answers ?? []), ...answers].slice(-most);
+    const mine = await tx
       .update(inboundEvents)
-      .set({ undelivered: null })
-      .where(
-        inArray(
-          inboundEvents.id,
-          rows.map(({ id }) => id),
-        ),
-      );
-    return rows.flatMap(({ answers }) => answers ?? []);
+      .set({ outbox, businessId })
+      .where(and(eq(inboundEvents.id, id), eq(inboundEvents.attempts, attempts)))
+      .returning({ id: inboundEvents.id });
+    if (mine.length === 0) throw new TakenOver();
+    return outbox;
   });
 }
 
-/** Lets answers that we took, and could not send after all, wait with this event. */
-export async function putBack(db: Db, eventId: string, answers: Answer[]): Promise<void> {
-  if (answers.length === 0) return;
-  await withScope(db, { queue: true }, (tx) =>
-    tx.update(inboundEvents).set({ undelivered: answers }).where(eq(inboundEvents.id, eventId)),
-  );
+/** Our lock ran out, and another worker does this now. */
+class TakenOver extends Error {
+  override name = "TakenOver";
 }
 
 /** Failed work keeps what the customer sent, so that we can look into it. Not for ever. */
@@ -164,7 +172,7 @@ export async function forgetOld(db: Db): Promise<void> {
   await withScope(db, { queue: true }, (tx) =>
     tx
       .update(inboundEvents)
-      .set({ payload: null, undelivered: null, senderId: null })
+      .set({ payload: null, undelivered: null, outbox: null, senderId: null })
       .where(
         and(
           lt(inboundEvents.createdAt, sql`now() - make_interval(days => ${KEEP_DAYS})`),

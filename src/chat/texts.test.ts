@@ -125,6 +125,35 @@ describe("typing what was spent", () => {
     expect(chat.seenBy(shop.sender).at(-1)).toContain("ชา");
   });
 
+  test("that is not paid yet does not count as spent", async () => {
+    const { words } = await type("ยังไม่จ่าย ค่าของ 500");
+    expect(words[0]).toEqual(expect.arrayContaining(["ค่าของ", "จ่ายแล้ว"]));
+    chat.ai.notes = [{ items: [aiItem({ description: "ค่าของ", amount: "700" })] }];
+    await type("ค่าของร้านเจ๊ วันที่ 24 700 ค้างจ่าย");
+    const saved = (await entries()).map(({ paid, total }) => [total, paid]);
+    expect(saved).toEqual(expect.arrayContaining([[50000, false], [70000, false]]));
+  });
+
+  test("asks for the whole amount in digits instead of calculating, without the AI", async () => {
+    expect((await type("ค่าเช่า 5 พัน")).text).toContain("ตัวเลข");
+    expect((await type("ข้าวกล่อง 50 x 3")).text).toContain("ยอดรวม");
+    expect(chat.ai.noteCalls).toBe(0);
+    expect(await entries()).toEqual([]);
+  });
+
+  test("belongs to the day on which it was sent, also when we get to it later", async () => {
+    const day = 24 * 3600_000;
+    const past = (text: string) =>
+      toIncoming(chat.line.messaging.event(shop.sender, { type: "text", text }, { at: Date.now() - day }))!;
+    await receive(chat.db, [past("กาแฟ 65")]);
+    await chat.run();
+    await receive(chat.db, [past("เมื่อวาน ชา 40")]);
+    await chat.run();
+    const ago = (days: number) => new Date(Date.now() + 7 * 3600_000 - days * day).toISOString().slice(0, 10);
+    const days = Object.fromEntries((await entries()).map(({ description, docDate }) => [description, docDate]));
+    expect(days).toEqual({ กาแฟ: ago(1), ชา: ago(2) });
+  });
+
   test("is limited to 60 messages an hour", async () => {
     for (let i = 0; i < 60; i++) await addTransaction(chat.db, shop, { createdBy: shop.userId });
     expect((await type("กาแฟ 65")).text).toContain("60 ข้อความ");
@@ -366,4 +395,50 @@ describe("a message that was taken back", () => {
 
 test.each([{ type: "sticker" }, { type: "follow" }] as const)("%j gets a friendly answer", async (doing) => {
   expect((await chat.send(shop.sender, doing)).text).toContain("ส่งรูปบิล");
+});
+
+describe("an older correction never takes the place of a newer one", () => {
+  const total = async () => (await entries())[0].total;
+
+  test("when its answer did not get through", async () => {
+    const card = (await type("กาแฟ 65")).ids[0];
+    chat.line.messaging.state.failures = [500];
+    await type("ยอด 70", card);
+    await type("ยอด 80", card);
+    await chat.later();
+    expect(await total()).toBe(8000);
+  });
+
+  test("when a deleted entry was brought back in the meantime", async () => {
+    const { ids } = await type("กาแฟ 65");
+    const [{ id }] = await entries();
+    chat.line.messaging.state.failures = [500];
+    await type("ลบ", ids[0]);
+    await tap(`restore:${id}`);
+    await chat.later();
+    expect(await entries()).toMatchObject([{ deletedAt: null }]);
+  });
+
+  test("when it reaches us late", async () => {
+    const card = (await type("กาแฟ 65")).ids[0];
+    const late = toIncoming(
+      chat.line.messaging.event(shop.sender, { type: "text", text: "ยอด 70", replyTo: card }, { at: Date.now() - 1000 }),
+    )!;
+    await type("ยอด 80", card);
+    const before = chat.line.messaging.state.sent.length;
+    await receive(chat.db, [late]);
+    await chat.run();
+    expect(await total()).toBe(8000);
+    const [words] = chat.seenBy(shop.sender, before);
+    expect(words).toContain("฿80.00");
+    expect(words).not.toContain("✏️ แก้ไขแล้ว");
+  });
+});
+
+test("an entry without an amount cannot be confirmed", async () => {
+  chat.ai.answers = ["schema"];
+  const { ids } = await chat.send(shop.sender, { type: "image", bytes: await makePhoto() });
+  const { text } = await type("ถูกต้อง", ids[0]);
+  expect(text).toContain("ยังขาดยอดเงิน");
+  expect(text).not.toContain("ยืนยันแล้ว");
 });

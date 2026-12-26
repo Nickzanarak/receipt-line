@@ -40,7 +40,8 @@ export function createLineChannel(bot: LineBot, fetcher: typeof fetch = fetch): 
     async download(messageId) {
       const path = `/v2/bot/message/${encodeURIComponent(messageId)}/content`;
       const response = await api.data(path);
-      if (response.status === 404 || response.status === 410) return "gone";
+      if (response.status === 410) return "gone";
+      if (response.status === 404) return "not_found";
       if (response.status !== 200) throw new LineError("a download", response.status, null);
       return readUpTo(MAX_FILE_BYTES, response);
     },

@@ -8,6 +8,8 @@ import type { Tx } from "@/db/scope";
 export const SAVED = "saved";
 export const INCOMPLETE = "incomplete";
 export const DUPLICATE = "duplicate";
+/** We asked, and the AI was out of order. Not the fault of the person. */
+export const AI_UNAVAILABLE = "ai_unavailable";
 /** Typed text that became entries, and typed text that the AI did not understand either. */
 export const NOTE = "note";
 export const NOTE_UNCLEAR = "note_unclear";

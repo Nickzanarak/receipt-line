@@ -1,5 +1,5 @@
 import { eq, sql } from "drizzle-orm";
-import { claim, finish, type Finished, type Job, putBack, takeUndelivered } from "@/chat/queue";
+import { claim, finish, type Finished, type Job, pack } from "@/chat/queue";
 import { SAY } from "@/chat/texts";
 import type { Answer, Incoming } from "@/chat/types";
 import { channelMessages, transactions } from "@/db/schema";
@@ -27,7 +27,8 @@ export type Delivery =
 export interface ChatChannel {
   /** Shows that we are working on it. Never throws: nobody misses it. */
   busy(sender: string): Promise<void>;
-  download(messageId: string): Promise<Uint8Array | "gone" | "too_large">;
+  /** "gone" was taken back by its sender. "not_found" cannot be had for another reason. */
+  download(messageId: string): Promise<Uint8Array | "gone" | "not_found" | "too_large">;
   /** Sends the same answers under the same key only once. Throws when it could not. */
   deliver(
     to: { sender: string; replyToken: string | null },
@@ -92,65 +93,80 @@ async function workOn(deps: WorkDeps, job: Job): Promise<Outcome> {
     minutes: WAIT[job.attempts - 1] ?? WAIT[1],
   });
   const giveUp = async (error: string) => {
-    const undelivered = await tell(deps, job, [SAY.gaveUp], "answer").catch(() => [SAY.gaveUp]);
+    // A message that was taken back needs no apology.
+    let undelivered = job.incoming.kind === "unsent" ? [] : [SAY.gaveUp];
+    if (undelivered.length > 0) {
+      try {
+        undelivered = await pack(deps.db, job, undelivered, { most: MOST_ANSWERS });
+        undelivered = await deliver(deps, job, undelivered);
+      } catch (error) {
+        logError("could not say that it did not work", error);
+      }
+    }
     return end({ status: "failed", error, undelivered });
   };
   // Every worker that took it is gone, so this message may be what kills them.
-  if (job.attempts > MAX_ATTEMPTS) return giveUp("worker_died");
+  if (job.attempts > MAX_ATTEMPTS) {
+    return job.outbox ? end({ status: "done", undelivered: job.outbox }) : giveUp("worker_died");
+  }
   const lastTry = job.attempts === MAX_ATTEMPTS;
 
-  let reply: Reply;
-  try {
-    reply = await deps.handle(job.incoming, { lastTry });
-  } catch (error) {
-    const isKnown = error instanceof TryLater;
-    if (!isKnown) logError("could not handle an incoming message", error);
-    const reason = isKnown ? error.reason : nameOf(error);
-    if (lastTry) return giveUp(reason);
-    if (job.attempts === 1) {
-      await tell(deps, job, isKnown ? error.tell : [SAY.outOfOrder], "notice").catch((e) =>
-        logError("could not say that it takes longer", e),
-      );
+  let businessId = job.businessId ?? undefined;
+  let answers = job.outbox;
+  if (!answers) {
+    try {
+      const reply = await deps.handle(job.incoming, { lastTry });
+      answers = reply.answers;
+      businessId = reply.businessId ?? undefined;
+    } catch (error) {
+      const isKnown = error instanceof TryLater;
+      if (!isKnown) logError("could not handle an incoming message", error);
+      const reason = isKnown ? error.reason : nameOf(error);
+      if (lastTry) return giveUp(reason);
+      if (job.attempts === 1) await notify(deps, job, isKnown ? error.tell : [SAY.outOfOrder]);
+      return end(later(reason));
     }
-    return end(later(reason));
   }
+  if (answers.length === 0) return end({ status: "done", businessId });
 
-  const businessId = reply.businessId ?? undefined;
   try {
-    const undelivered = await tell(deps, job, reply.answers, "answer", businessId);
+    // Kept before it is sent: doing the work twice could undo what the person did since.
+    if (!job.outbox) answers = await pack(deps.db, job, answers, { most: MOST_ANSWERS, businessId });
+    const undelivered = await deliver(deps, job, answers, businessId);
     return end({ status: "done", businessId, undelivered });
   } catch (error) {
     logError("could not deliver an answer", error);
     if (!lastTry) return end({ ...later(nameOf(error)), businessId });
-    return end({ status: "done", businessId, undelivered: reply.answers });
+    return end({ status: "done", businessId, undelivered: answers });
+  }
+}
+
+/** Says that it takes longer. What waits for this person stays for the answer. */
+async function notify({ channel }: WorkDeps, job: Job, answers: Answer[]): Promise<void> {
+  if (answers.length === 0 || job.incoming.kind === "unsent") return;
+  try {
+    await channel.deliver(addressOf(job), answers, stableId(job.id, "notice"));
+  } catch (error) {
+    logError("could not say that it takes longer", error);
   }
 }
 
 /** Returns what has to wait for the next message of this person. */
-async function tell(
+async function deliver(
   { db, channel }: WorkDeps,
-  { id, attempts, incoming }: Job,
+  job: Job,
   answers: Answer[],
-  what: "notice" | "answer",
   businessId?: string,
 ): Promise<Answer[]> {
-  // A message that was taken back needs no apology.
-  if (answers.length === 0 || (incoming.kind === "unsent" && !businessId)) return [];
-  const waiting = await takeUndelivered(db, incoming);
-  const all = [...waiting, ...answers].slice(-MOST_ANSWERS);
-  const isFresh = attempts === 1 && Date.now() - incoming.at < FREE_ANSWER_MS;
-  const to = { sender: incoming.sender, replyToken: isFresh ? incoming.replyToken : null };
-
-  let delivery: Delivery;
-  try {
-    delivery = await channel.deliver(to, all, stableId(id, what));
-  } catch (error) {
-    await putBack(db, id, waiting);
-    throw error;
-  }
-  if (delivery === "quota_used_up") return all;
-  if (businessId) await remember(db, incoming.channel, businessId, delivery.sent);
+  const delivery = await channel.deliver(addressOf(job), answers, stableId(job.id, "answer"));
+  if (delivery === "quota_used_up") return answers;
+  if (businessId) await remember(db, job.incoming.channel, businessId, delivery.sent);
   return [];
+}
+
+function addressOf({ attempts, incoming: { sender, at, replyToken } }: Job) {
+  const isFresh = attempts === 1 && Date.now() - at < FREE_ANSWER_MS;
+  return { sender, replyToken: isFresh ? replyToken : null };
 }
 
 async function remember(

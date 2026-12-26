@@ -15,6 +15,7 @@ export interface NewNote {
   total: Satang;
   direction: Direction;
   categoryId: string;
+  paid: boolean;
   docDate: IsoDate;
 }
 

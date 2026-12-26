@@ -1,7 +1,7 @@
 import { and, eq, gte, notInArray } from "drizzle-orm";
 import { aiUsage, businesses } from "@/db/schema";
 import type { Tx } from "@/db/scope";
-import { NOTE, NOTE_UNCLEAR, SAVED } from "@/entries/ai-usage";
+import { AI_UNAVAILABLE, NOTE, NOTE_UNCLEAR, SAVED } from "@/entries/ai-usage";
 import { type IsoDate, startOfDay, todayInBangkok } from "@/lib/thai-date";
 
 /** Pictures a day that cost money and gave no entry with an amount. */
@@ -28,7 +28,7 @@ export async function billLimits(tx: Tx, businessId: string, now = new Date()): 
     .from(businesses)
     .where(eq(businesses.id, businessId));
   const used = await count(`${today.slice(0, 8)}01`, eq(aiUsage.outcome, SAVED));
-  const useless = await count(today, notInArray(aiUsage.outcome, [SAVED, NOTE, NOTE_UNCLEAR]));
+  const useless = await count(today, notInArray(aiUsage.outcome, [SAVED, NOTE, NOTE_UNCLEAR, AI_UNAVAILABLE]));
   const reached = used >= quota ? "quota" : useless >= USELESS_PER_DAY ? "useless" : null;
   return { quota, used, reached };
 }

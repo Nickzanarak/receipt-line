@@ -45,7 +45,7 @@ async function answer(deps: ChatDeps, actor: Actor, incoming: Incoming, lastTry:
     case "text":
       return handleText(deps, actor, incoming);
     case "button":
-      return handleButton(deps, actor, incoming.action);
+      return handleButton(deps, actor, incoming);
     case "unsent":
       return handleUnsent(deps, actor, incoming, lastTry);
     case "hello":

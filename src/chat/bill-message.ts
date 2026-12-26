@@ -58,13 +58,18 @@ export async function handleBill(
 
   await deps.channel.busy(message.sender);
   const file = await loadFile(deps, actor, message, kept);
-  if (file === "gone") return [];
+  if (file === "gone" || file === "not_found") {
+    // An attempt before this one may have noted the file and not stored it.
+    await asThem((tx) => tx.delete(files).where(eq(files.id, billFileId(businessId, message))));
+    return file === "gone" ? [] : [SAY.sendAgain];
+  }
   if ("refused" in file) return [NOT_SAVED[file.refused]];
   const source = sourceOf(message, file);
   const again = await asThem((tx) => saveSameFile(tx, actor, source));
   if (again) return [cardFor(again)];
 
-  const today = todayInBangkok();
+  // The day on which it was sent. We may only get to it on the next.
+  const today = todayInBangkok(new Date(message.at));
   const result = await deps.readBill(file.bytes, await asThem((tx) => readContextOf(tx, businessId, today)));
   const note = (outcome: string) => asThem((tx) => noteUsage(tx, businessId, result.usage, outcome));
   const save = async (bill: SavedBill, outcome: string) => {
@@ -128,12 +133,12 @@ async function loadFile(
   { userId, businessId }: Actor,
   message: FileMessage,
   kept: KeptFile | null,
-): Promise<(KeptFile & { bytes: Uint8Array }) | "gone" | { refused: "too_large" | "unsupported_type" }> {
+): Promise<(KeptFile & { bytes: Uint8Array }) | "gone" | "not_found" | { refused: "too_large" | "unsupported_type" }> {
   const stored = kept && (await storage.get(kept.path));
   if (stored) return { ...kept, bytes: stored };
 
   const bytes = await channel.download(message.messageId);
-  if (bytes === "gone") return bytes;
+  if (bytes === "gone" || bytes === "not_found") return bytes;
   if (bytes === "too_large") return { refused: bytes };
   const mediaType = mediaTypeOf(bytes);
   if (!mediaType) return { refused: "unsupported_type" };

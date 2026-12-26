@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import type { RawBill } from "@/bill/types";
+import { toIncoming } from "@/channels/line/incoming";
+import { receive } from "@/chat/queue";
 import { aiUsage, businesses, files, inboundEvents, transactions } from "@/db/schema";
 import { sampleRaw } from "../../tests/helpers/bill-reader";
 import { type Chat, makePhoto, startChat } from "../../tests/helpers/chat";
@@ -225,4 +227,27 @@ describe("somebody who may not add", () => {
       await chat.db.update(businesses).set({ status: "active" });
     }
   });
+});
+
+test("a bill without a date gets the day on which it was sent, also when it is read later", async () => {
+  chat.ai.answers = [bill({ docDate: null })];
+  const yesterday = Date.now() - 24 * 3600_000;
+  const event = chat.line.messaging.event(shop.sender, await photo(), { at: yesterday });
+  await receive(chat.db, [toIncoming(event)!]);
+  await chat.run();
+  expect(await entries()).toMatchObject([
+    { docDate: new Date(yesterday + 7 * 3600_000).toISOString().slice(0, 10) },
+  ]);
+});
+
+test("a picture that LINE no longer has is asked for again, and leaves nothing behind", async () => {
+  vi.spyOn(chat.deps.files, "put").mockRejectedValueOnce(new Error("storage is down"));
+  await chat.send(shop.sender, await photo());
+  const before = chat.line.messaging.state.sent.length;
+  // The sign that we are working on it, then the download.
+  chat.line.messaging.state.failures = [200, 404];
+  await chat.later();
+  expect(chat.seenBy(shop.sender, before).flat().join()).toContain("ส่งรูปนี้ใหม่");
+  expect(await chat.db.select().from(files)).toEqual([]);
+  expect(await entries()).toEqual([]);
 });

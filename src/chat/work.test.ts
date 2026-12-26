@@ -12,13 +12,15 @@ const say = (text: string): Answer => ({ kind: "text", text });
 /** What the person got to see, and how it was sent. */
 let sent: { answers: Answer[]; free: boolean; key: string }[] = [];
 let next: (Delivery | Error)[] = [];
-/** The key of every attempt, also of those that failed. */
+/** The key and the answers of every attempt, also of those that failed. */
 let keys: string[] = [];
+let tried: Answer[][] = [];
 const channel: ChatChannel = {
   busy: async () => {},
   download: async () => "gone",
   deliver: async ({ replyToken }, answers, key) => {
     keys.push(key);
+    tried.push(answers);
     const result = next.shift() ?? {
       sent: answers.map((answer, i) => ({
         messageId: `${key}-${i}`,
@@ -62,6 +64,7 @@ afterEach(async () => {
   sent = [];
   next = [];
   keys = [];
+  tried = [];
 });
 
 test("ten messages at once are each answered once, also with two workers", async () => {
@@ -212,5 +215,77 @@ describe("when LINE does not take the answer", () => {
     await arrive();
     await run(answering(say("ใหม่")));
     expect(texts()).toEqual([["3", "4", "5", "6", "ใหม่"]]);
+  });
+});
+
+describe("what was worked out once", () => {
+  test("is not worked out again when only the answer did not get through", async () => {
+    await arrive();
+    next = [new Error("LINE is down"), new Error("LINE is down")];
+    const handle = vi.fn(answering(say("ได้")));
+    for (let i = 0; i < 3; i++) {
+      await run(handle);
+      await timePasses();
+    }
+    expect(handle).toHaveBeenCalledTimes(1);
+    expect(texts()).toEqual([["ได้"]]);
+    expect(await rows()).toMatchObject([{ status: "done", outbox: null, businessId: shop.businessId }]);
+  });
+
+  test("goes out exactly as it was tried before, because LINE only knows the key", async () => {
+    await arrive({ at: 0 });
+    next = [new Error("no answer from LINE")];
+    await run(answering(say("หนึ่ง")));
+    await arrive({ at: 0 });
+    next = ["quota_used_up"];
+    await run(answering(say("รอ")));
+    await timePasses();
+    await run(answering(say("หนึ่ง")));
+    expect(tried[2]).toEqual(tried[0]);
+    await arrive();
+    await run(answering(say("สอง")));
+    expect(texts()).toEqual([["หนึ่ง"], ["รอ", "สอง"]]);
+  });
+
+  test("waits for the next message, with all that waited before, when LINE never takes it", async () => {
+    await arrive({ at: 0 });
+    next = ["quota_used_up"];
+    await run(answering(say("หนึ่ง")));
+    await arrive({ at: 0 });
+    for (let i = 0; i < 3; i++) {
+      next = [new Error("LINE is down")];
+      await run(answering(say("สอง")));
+      await timePasses();
+    }
+    await arrive();
+    await run(answering(say("สาม")));
+    expect(texts()).toEqual([["หนึ่ง", "สอง", "สาม"]]);
+  });
+
+  test("is not lost with a notice that could not be sent", async () => {
+    await arrive({ at: 0 });
+    next = ["quota_used_up"];
+    await run(answering(say("หนึ่ง")));
+    await arrive({ at: 0 });
+    next = ["quota_used_up"];
+    await run(failing(new TryLater("ai_unavailable", [say("รับไว้แล้ว")])));
+    await timePasses();
+    await run(answering(say("สอง")));
+    expect(texts()).toEqual([["หนึ่ง", "สอง"]]);
+  });
+
+  test("is kept when every worker died while sending it", async () => {
+    await arrive();
+    next = [new Error("LINE is down")];
+    await run(answering(say("ได้")));
+    for (let i = 0; i < 2; i++) {
+      await timePasses();
+      await claim(db);
+    }
+    await timePasses();
+    await run(answering(say("อีกครั้ง")));
+    await arrive();
+    await run(answering(say("ถัดไป")));
+    expect(texts()).toEqual([["ได้", "ถัดไป"]]);
   });
 });

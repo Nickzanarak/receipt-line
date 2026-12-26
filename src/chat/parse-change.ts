@@ -1,5 +1,5 @@
 import type { Change } from "@/entries/apply-change";
-import { parseBaht } from "@/lib/money";
+import { parseTypedBaht } from "@/lib/money";
 import { addDays, type IsoDate, parseThaiDate } from "@/lib/thai-date";
 import { toArabicDigits } from "@/lib/thai-digits";
 
@@ -13,11 +13,14 @@ export type ParsedChange =
   | { kind: "unknown" };
 
 type Read = (value: string, today: IsoDate) => Change | null;
+/** Another part of the entry on the same line. Then we do not know where the first one ends. */
+const NEXT_FIELD = /\s(?:ยอด\S*|ราคา|วันที่|ร้าน|ชื่อร้าน|หมวด|หมวดหมู่|เลขที่\S*|รายละเอียด|รายการ)[\s:=]+\S/;
+const FROM_TO = /^(?:จาก\s*)?[\d,.]+\s*(?:บาท\s*)?เป็น\s*(?=\d)/;
 const text =
   (field: "vendorName" | "description" | "category" | "docNumber"): Read =>
-  (value) => ({ [field]: value.slice(0, MOST_LETTERS) });
+  (value) => (NEXT_FIELD.test(value) ? null : { [field]: value.slice(0, MOST_LETTERS) });
 const total: Read = (value) => {
-  const amount = parseBaht(value);
+  const amount = parseTypedBaht(value.replace(FROM_TO, ""));
   return amount !== null && amount > 0 ? { total: amount } : null;
 };
 const docDate: Read = (value, today) => {
@@ -35,7 +38,7 @@ const FIELDS: [names: string, read: Read][] = [
   ["เลขที่เอกสาร|เลขที่ใบกำกับภาษี|เลขที่ใบกำกับ|เลขที่บิล|เลขที่ใบเสร็จ|เลขที่", text("docNumber")],
 ];
 const PATTERNS = FIELDS.map(
-  ([names, read]) => [new RegExp(`^(?:${names})(?:เป็น)?(?:\\s*[:=]\\s*|\\s+|(?=\\d))(.+)$`), read] as const,
+  ([names, read]) => [new RegExp(`^(?:${names})(?:เป็น)?(?:\\s*[:=]\\s*|\\s+|(?=\\d|จาก\\s*\\d))(.+)$`), read] as const,
 );
 const WHOLE_LINES: [RegExp, Change][] = [
   [/^(?:จ่ายแล้ว|จ่ายเงินแล้ว|ได้เงินแล้ว|รับเงินแล้ว)$/, { paid: true }],
@@ -48,7 +51,7 @@ const WHOLE_LINES: [RegExp, Change][] = [
 export function parseChange(message: string, today: IsoDate): ParsedChange {
   const lines = toArabicDigits(message)
     .split("\n")
-    .map((line) => line.trim().replace(/\s+/g, " ").replace(/^แก้(?:ไข)?\s*(?!ว)/, ""))
+    .map((line) => line.trim().replace(/\s+/g, " ").replace(/^แก้(?:ไข)?\s*(?!ว(?!ัน))/, ""))
     .filter(Boolean);
   if (lines.length === 1) {
     if (/^ลบ(?:\s*(?:รายการ|บิล|อัน)?(?:นี้)?)$/.test(lines[0])) return { kind: "delete" };
@@ -61,6 +64,8 @@ export function parseChange(message: string, today: IsoDate): ParsedChange {
 
 function readLine(line: string, today: IsoDate): Change | null {
   for (const [pattern, change] of WHOLE_LINES) if (pattern.test(line)) return change;
+  // "จาก 500 เป็น 600" is no shop with the name "500 เป็น 600".
+  if (/^จาก\s*[\d,.]+(?:\s|$)/.test(line)) return total(line, today);
   for (const [pattern, read] of PATTERNS) {
     const match = pattern.exec(line);
     if (match) return read(match[1].trim(), today);
@@ -68,6 +73,10 @@ function readLine(line: string, today: IsoDate): Change | null {
   // Only a number, in answer to a card, is the amount.
   return total(line, today);
 }
+
+/** With the year or without. Anything after it would be lost without a word. */
+const ONLY_A_DATE =
+  /^(?:\d{1,4}\s*[-/.]\s*\d{1,2}(?:\s*[-/.]\s*\d{1,4})?|\d{1,2}\s*(?:[ก-๙]|[a-z])[ก-๙a-z.]*\s*(?:\d{4}|\d{2})?)$/i;
 
 /** Without a year or a month, the latest such day that is not in the future. */
 function readDate(value: string, today: IsoDate): IsoDate | null {
@@ -84,6 +93,7 @@ function readDate(value: string, today: IsoDate): IsoDate | null {
     }
     return null;
   }
+  if (!ONLY_A_DATE.test(value)) return null;
   const complete = parseThaiDate(value, today);
   if (complete) return complete;
   const separator = /^\d{1,2}\s*[-/.]\s*\d{1,2}$/.test(value) ? "/" : " ";

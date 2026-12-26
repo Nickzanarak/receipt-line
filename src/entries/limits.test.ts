@@ -55,3 +55,8 @@ test("20 reads a day that gave no entry are enough, typed text aside", async () 
   await use("ai_could_not_read", "2026-12-31T17:10:00Z");
   expect(await limits()).toMatchObject({ reached: "useless" });
 });
+
+test("an outage of the AI is not the fault of the person", async () => {
+  await use("ai_unavailable", "2026-12-31T17:10:00Z", 25);
+  expect(await limits()).toMatchObject({ reached: null });
+});
