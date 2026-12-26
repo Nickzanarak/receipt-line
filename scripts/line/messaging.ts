@@ -43,6 +43,11 @@ export function createMessaging(channel: { channelId: string; channelSecret: str
     richMenus,
     defaultMenu: null as string | null,
     calls: [] as string[],
+    webhook: null as string | null,
+    /** The switch "Use webhook" in the console. */
+    webhookActive: true,
+    /** What our site would answer to LINE's test. */
+    webhookAnswers: 200,
   };
 
   /** What LINE would post to our webhook for this. */
@@ -162,6 +167,18 @@ export function createMessaging(channel: { channelId: string; channelSecret: str
         const richMenuId = `richmenu-${randomBytes(8).toString("hex")}`;
         richMenus.set(richMenuId, { menu: input });
         return json(200, { richMenuId });
+      }
+      case "PUT /v2/bot/channel/webhook/endpoint":
+        state.webhook = input.endpoint;
+        return json(200, {});
+      case "GET /v2/bot/channel/webhook/endpoint":
+        if (!state.webhook) return json(404, { message: "Webhook endpoint not found" });
+        return json(200, { endpoint: state.webhook, active: state.webhookActive });
+      case "POST /v2/bot/channel/webhook/test":
+        return json(200, { success: state.webhookAnswers === 200, statusCode: state.webhookAnswers });
+      case "POST /v2/bot/message/validate/reply": {
+        const problem = problemWith(input.messages);
+        return problem ? json(400, { message: problem }) : json(200, {});
       }
       case "POST /v2/bot/chat/loading/start":
         if (input.loadingSeconds % 5 !== 0 || input.loadingSeconds > 60) return json(400, { message: "loadingSeconds" });

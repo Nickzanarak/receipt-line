@@ -43,6 +43,30 @@ export function appAddress(adminAddress: string, password: string): string {
   return `postgresql://app.${project}:${password}@${admin.hostname}:6543/postgres`;
 }
 
+/** What the owner types, block by block, with where to find it. */
+const BLOCKS: [comment: string, names: string[]][] = [
+  ["Supabase: ปุ่ม Connect > Session pooler แล้วแทน [YOUR-PASSWORD] ด้วยรหัสผ่านฐานข้อมูล", ["DATABASE_ADMIN_URL"]],
+  ["Supabase: Settings > API Keys > Secret keys (ขึ้นต้นด้วย sb_secret_)", ["SUPABASE_SECRET_KEY"]],
+  [
+    "LINE Developers Console: ช่อง LINE Login (เว้นว่างไว้ก่อนได้)",
+    ["LINE_LOGIN_CHANNEL_ID", "LINE_LOGIN_CHANNEL_SECRET", "NEXT_PUBLIC_LIFF_ID"],
+  ],
+  [
+    "LINE Developers Console: ช่อง Messaging API ของบอท แท็บ Basic settings",
+    ["LINE_BOT_CHANNEL_ID", "LINE_BOT_CHANNEL_SECRET"],
+  ],
+  ["OpenAI: คีย์สำหรับอ่านบิลบนเว็บจริง", ["OPENAI_API_KEY"]],
+];
+
+/** What is missing in the file the owner types into, to be added at its end. */
+export function missingLines(file: string): string {
+  const has = (name: string) => new RegExp(`^\\s*(?:export\\s+)?${name}\\s*=`, "m").test(file);
+  return BLOCKS.flatMap(([comment, names]) => {
+    const missing = names.filter((name) => !has(name));
+    return missing.length > 0 ? [`\n# ${comment}\n${missing.map((name) => `${name}=\n`).join("")}`] : [];
+  }).join("");
+}
+
 /** What Vercel gets. The admin's login is not among it. */
 export function siteSettings(typed: Env, before: Env) {
   const running = before.DATABASE_URL ? new URL(before.DATABASE_URL) : null;

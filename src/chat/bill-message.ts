@@ -6,7 +6,7 @@ import type { ReadResult } from "@/bill/read-bill";
 import { cardOf, duplicateCard } from "@/chat/actions";
 import { billFileId } from "@/chat/file-id";
 import type { ChatDeps } from "@/chat/handle";
-import { NOT_SAVED, quotaUsedUp, SAY, tooManyUseless } from "@/chat/texts";
+import { nextMonthName, NOT_SAVED, quotaUsedUp, SAY, tooManyUseless } from "@/chat/texts";
 import type { Answer, Incoming } from "@/chat/types";
 import { TryLater } from "@/chat/work";
 import { files } from "@/db/schema";
@@ -23,7 +23,7 @@ import {
   saveSameFile,
   unreadBill,
 } from "@/entries/save-bill";
-import { addDays, formatThaiDate, todayInBangkok } from "@/lib/thai-date";
+import { todayInBangkok } from "@/lib/thai-date";
 
 const EXTENSIONS: Record<BillMediaType, string> = {
   "image/jpeg": "jpg",
@@ -98,9 +98,7 @@ const cardFor = ({ entry, duplicateOf }: Saved): Answer =>
 function refusalFor({ reached, quota }: Limits): Answer | null {
   if (reached === "useless") return tooManyUseless(USELESS_PER_DAY);
   if (reached !== "quota") return null;
-  const nextMonth = addDays(`${todayInBangkok().slice(0, 8)}01`, 32);
-  // "1 ม.ค. 2570" without its day.
-  return quotaUsedUp(quota, formatThaiDate(nextMonth).replace(/^\d+ /, ""));
+  return quotaUsedUp(quota, nextMonthName(todayInBangkok()));
 }
 
 interface KeptFile {

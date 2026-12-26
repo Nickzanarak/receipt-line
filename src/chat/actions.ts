@@ -6,11 +6,12 @@ import type { EntryView } from "@/entries/entry";
 // them. Cards stay in the chat for years, so old words must keep working.
 
 const ABOUT_ENTRY = ["confirm", "edit", "paid", "delete", "restore", "add"] as const;
-const FROM_MENU = ["how", "month", "quota", "help"] as const;
+const FROM_MENU = ["how", "month", "web", "quota", "help"] as const;
+export type MenuAction = (typeof FROM_MENU)[number];
 
 export type Action =
   | { do: (typeof ABOUT_ENTRY)[number]; entryId: string }
-  | { do: (typeof FROM_MENU)[number] };
+  | { do: MenuAction };
 
 export const actionText = (action: Action) =>
   "entryId" in action ? `${action.do}:${action.entryId}` : action.do;

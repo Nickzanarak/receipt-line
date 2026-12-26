@@ -4,6 +4,7 @@ import { BillReadError, type Usage } from "@/bill/types";
 import { cardOf } from "@/chat/actions";
 import { answerChange } from "@/chat/change-answer";
 import type { ChatDeps } from "@/chat/handle";
+import { answerMenu, menuWord } from "@/chat/menu";
 import { type ParsedChange, parseChange } from "@/chat/parse-change";
 import { type Note, type ParsedNote, parseNote } from "@/chat/parse-note";
 import { askAmount, SAY } from "@/chat/texts";
@@ -31,6 +32,8 @@ const ONLY_IN_CHANGES: (keyof Change)[] = ["total", "docDate", "paid", "directio
 export async function handleText(deps: ChatDeps, actor: Actor, message: TextMessage): Promise<Answer[]> {
   const asThem = <T>(run: (tx: Tx) => Promise<T>) => withScope(deps.db, { userId: actor.userId }, run);
   const text = message.text.trim();
+  const menu = menuWord(text);
+  if (menu) return answerMenu(deps, actor, menu);
   const today = todayInBangkok();
 
   const named = NAMED_ENTRY.exec(text);

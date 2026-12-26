@@ -5,7 +5,7 @@ import type { ReadContext } from "@/bill/types";
 import { handleBill } from "@/chat/bill-message";
 import { handleButton } from "@/chat/button";
 import { handleText } from "@/chat/text-message";
-import { inviteToSignUp, SAY } from "@/chat/texts";
+import { inviteToSignUp, SAY, welcome, welcomeBack } from "@/chat/texts";
 import type { Answer, Incoming } from "@/chat/types";
 import { handleUnsent } from "@/chat/unsent-message";
 import type { ChatChannel, Handle } from "@/chat/work";
@@ -29,8 +29,9 @@ export function createHandle(deps: ChatDeps): Handle {
     const { channel, sender: externalId } = incoming;
     const actor = await actorOf(deps.db, { channel, externalId });
     if (!actor) {
-      const answers = incoming.kind === "unsent" ? [] : [inviteToSignUp(deps.webLink("/app"))];
-      return { answers, businessId: null };
+      if (incoming.kind === "unsent") return { answers: [], businessId: null };
+      const invite = incoming.kind === "hello" ? welcome : inviteToSignUp;
+      return { answers: [invite(deps.webLink("/app"))], businessId: null };
     }
     return { answers: await answer(deps, actor, incoming, lastTry), businessId: actor.businessId };
   };
@@ -48,6 +49,7 @@ async function answer(deps: ChatDeps, actor: Actor, incoming: Incoming, lastTry:
     case "unsent":
       return handleUnsent(deps, actor, incoming, lastTry);
     case "hello":
+      return [welcomeBack(actor.businessName)];
     case "other":
       return [SAY.how];
   }

@@ -96,7 +96,11 @@ function expandYear(shortYear: number, month: number, day: number, today: IsoDat
 const SHORT_MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
 
 /** As people write it here: "24 ธ.ค. 2569". */
-export function formatThaiDate(date: IsoDate): string {
-  const [year, month, day] = date.split("-").map(Number);
-  return `${day} ${SHORT_MONTHS[month - 1]} ${year + BUDDHIST_ERA_OFFSET}`;
+export const formatThaiDate = (date: IsoDate): string =>
+  `${Number(date.slice(8))} ${formatThaiMonth(date.slice(0, 7))}`;
+
+/** "2026-12" as "ธ.ค. 2569". */
+export function formatThaiMonth(yearAndMonth: string): string {
+  const [year, month] = yearAndMonth.split("-").map(Number);
+  return `${SHORT_MONTHS[month - 1]} ${year + BUDDHIST_ERA_OFFSET}`;
 }

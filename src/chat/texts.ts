@@ -1,5 +1,8 @@
 import type { FailReason } from "@/bill/read-bill";
 import type { Answer } from "@/chat/types";
+import type { MonthTotals } from "@/entries/month";
+import { formatBaht } from "@/lib/money";
+import { addDays, formatThaiMonth, type IsoDate } from "@/lib/thai-date";
 
 const text = (words: string): Answer => ({ kind: "text", text: words });
 
@@ -19,7 +22,48 @@ export const SAY = {
   ),
   whichEntry: text("จะแก้หรือลบรายการไหน\nกดค้างที่การ์ดของรายการนั้น เลือก ตอบกลับการ์ด แล้วพิมพ์อีกครั้ง หรือกดปุ่ม แก้ไข บนการ์ด"),
   notFound: text("ไม่พบรายการนี้ อาจถูกลบถาวรไปแล้ว"),
+  howToSend: text(
+    "ถ่ายรูปบิลหรือสลิปแล้วส่งในแชทนี้ได้เลย ส่งหลายรูปพร้อมกันก็ได้\n\n• หนึ่งรูปต่อหนึ่งใบ ให้เห็นยอดเงินชัด\n• รับรูปจากอัลบั้ม สลิปธนาคาร และ PDF ไม่เกิน 5 หน้า\n• ไม่มีบิล พิมพ์เองได้ เช่น กาแฟ 65",
+  ),
+  help: text(
+    "พิมพ์จด: กาแฟ 65\nหลายรายการ: กาแฟ 65 + แท็กซี่ 200\nเงินเข้า: ขาย เค้ก 90\nย้อนหลัง: เมื่อวาน กาแฟ 65\n\nแก้: กดค้างที่การ์ด เลือก ตอบกลับ แล้วพิมพ์ เช่น ยอด 70\nลบ: กดปุ่ม ลบ บนการ์ด กู้คืนได้ใน 30 วัน\n\nดูยอดรวม: พิมพ์ สรุป\nดูจำนวนบิลที่เหลือ: พิมพ์ โควตา",
+  ),
 } satisfies Record<string, Answer>;
+
+export const welcome = (address: string): Answer => ({
+  kind: "text",
+  text: "สวัสดี ส่งรูปบิลหรือสลิปมาในแชทนี้ แล้วจะจดรายรับรายจ่ายให้\nเริ่มจากสมัครก่อน ใช้เวลาไม่ถึงนาที",
+  buttons: [{ label: "เริ่มใช้งาน", url: address, main: true }],
+});
+
+export const welcomeBack = (businessName: string): Answer =>
+  text(`สวัสดี ${businessName} พร้อมใช้งานแล้ว\nส่งรูปบิลหรือสลิปมาได้เลย หรือพิมพ์เอง เช่น กาแฟ 65`);
+
+/** The month after this day, such as "ม.ค. 2570". */
+export const nextMonthName = (today: IsoDate) =>
+  formatThaiMonth(addDays(`${today.slice(0, 7)}-01`, 32).slice(0, 7));
+
+export const quotaText = (quota: number, used: number, nextMonth: string): Answer =>
+  text(
+    `เดือนนี้อ่านบิลไปแล้ว ${used} จาก ${quota} ใบ เหลือ ${Math.max(0, quota - used)} ใบ\nเริ่มนับใหม่วันที่ 1 ${nextMonth}\nรายการที่พิมพ์เองไม่นับ`,
+  );
+
+export function monthText(month: string, totals: MonthTotals, address: string): Answer {
+  const { income, expense, net, toCheck, unpaid } = totals;
+  const lines = [
+    `สรุป ${formatThaiMonth(month)}`,
+    `รายรับ ฿${formatBaht(income)}`,
+    `รายจ่าย ฿${formatBaht(expense)}`,
+    `คงเหลือ ${net < 0 ? "-" : ""}฿${formatBaht(Math.abs(net))}`,
+    toCheck > 0 && `ต้องตรวจ ${toCheck} รายการ`,
+    unpaid > 0 && `ยังไม่จ่าย ${unpaid} รายการ (ไม่รวมในยอด)`,
+  ];
+  return {
+    kind: "text",
+    text: lines.filter(Boolean).join("\n"),
+    buttons: [{ label: "ดูบนเว็บ", url: address, main: true }],
+  };
+}
 
 export const askAmount = (name: string): Answer =>
   text(`${name} ยอดเท่าไร\nพิมพ์ชื่อรายการแล้วตามด้วยยอด เช่น กาแฟ 65`);

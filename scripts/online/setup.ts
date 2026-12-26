@@ -4,7 +4,9 @@ import { parseEnv } from "node:util";
 import { sql } from "drizzle-orm";
 import { connect } from "../../src/db/client";
 import type { Env } from "../../src/lib/env";
-import { openAppLogin, readable, siteSettings } from "./settings";
+import { storageClient } from "../../src/storage/bill-files";
+import { openBucket } from "./bucket";
+import { missingLines, openAppLogin, readable, siteSettings } from "./settings";
 
 /**
  * Prepares the online test site: `npm run online:setup`, as often as you like.
@@ -13,44 +15,40 @@ import { openAppLogin, readable, siteSettings } from "./settings";
  */
 const TYPED = ".env.online";
 const RESULT = ".env.vercel";
-const TEMPLATE = `# กรอกค่าหลังเครื่องหมาย = แล้วบันทึก ห้ามส่งไฟล์นี้หรือค่าในไฟล์ให้ใคร รวมถึงในแชท
-
-# Supabase: ปุ่ม Connect > Session pooler แล้วแทน [YOUR-PASSWORD] ด้วยรหัสผ่านฐานข้อมูล
-DATABASE_ADMIN_URL=
-
-# LINE Developers Console: ช่อง LINE Login (เว้นว่างไว้ก่อนได้)
-LINE_LOGIN_CHANNEL_ID=
-LINE_LOGIN_CHANNEL_SECRET=
-NEXT_PUBLIC_LIFF_ID=
-`;
+const HEADING = "# กรอกค่าหลังเครื่องหมาย = แล้วบันทึก ห้ามส่งไฟล์นี้หรือค่าในไฟล์ให้ใคร รวมถึงในแชท\n";
 
 const read = (file: string): Env =>
   existsSync(file) ? (parseEnv(readFileSync(file, "utf8")) as Env) : {};
 
 async function main() {
-  if (!existsSync(TYPED)) {
-    writeFileSync(TYPED, TEMPLATE);
+  const isNew = !existsSync(TYPED);
+  const written = isNew ? HEADING : readFileSync(TYPED, "utf8");
+  const missing = missingLines(written);
+  // Adds names only. What the owner typed stays as it is.
+  if (missing) writeFileSync(TYPED, `${written.trimEnd()}\n${missing}`);
+  if (isNew) {
     console.log(`สร้างไฟล์ ${TYPED} แล้ว เปิดไฟล์ กรอก DATABASE_ADMIN_URL บันทึก แล้วสั่งคำสั่งเดิมอีกครั้ง`);
     return;
   }
+  if (missing) console.log(`เพิ่มช่องใหม่ท้ายไฟล์ ${TYPED} แล้ว กรอกให้ครบแล้วสั่งคำสั่งเดิมอีกครั้งได้`);
   const typed = read(TYPED);
   const before = read(RESULT);
   const settings = siteSettings(typed, before);
 
-  console.log("1/3 สร้างตารางในฐานข้อมูลออนไลน์");
+  console.log("1/4 สร้างตารางในฐานข้อมูลออนไลน์");
   execFileSync(process.execPath, ["node_modules/drizzle-kit/bin.cjs", "migrate"], {
     env: { ...process.env, DATABASE_ADMIN_URL: typed.DATABASE_ADMIN_URL },
     stdio: ["ignore", "ignore", "inherit"],
   });
 
-  console.log("2/3 ตั้งรหัสผ่านให้ตัวเว็บ");
+  console.log("2/4 ตั้งรหัสผ่านให้ตัวเว็บ");
   const admin = connect(readable(typed.DATABASE_ADMIN_URL ?? ""));
   const replace = Boolean(before.DATABASE_URL) || process.argv.includes("--new-password");
   await openAppLogin(admin, new URL(settings.DATABASE_URL).password, { replace }).finally(() => admin.$client.end());
   const filled = Object.entries(settings).filter(([, value]) => value);
   writeFileSync(RESULT, filled.map(([name, value]) => `${name}=${value}\n`).join(""));
 
-  console.log("3/3 ลองเข้าฐานข้อมูลแบบเดียวกับตัวเว็บ");
+  console.log("3/4 ลองเข้าฐานข้อมูลแบบเดียวกับตัวเว็บ");
   const app = connect(settings.DATABASE_URL);
   try {
     const [login] = await app.execute<{ name: string; skips: boolean }>(
@@ -59,6 +57,12 @@ async function main() {
     if (login.name !== "app" || login.skips) throw new Error("ตัวเว็บเข้าด้วยสิทธิ์ที่สูงเกินไป หยุดไว้ก่อน");
   } finally {
     await app.$client.end();
+  }
+  if (settings.SUPABASE_SECRET_KEY) {
+    console.log("4/4 เตรียมที่เก็บรูปบิล");
+    await openBucket(storageClient({ url: settings.SUPABASE_URL, key: settings.SUPABASE_SECRET_KEY }));
+  } else {
+    console.log("4/4 ข้ามที่เก็บรูปบิล เพราะยังไม่ได้กรอก SUPABASE_SECRET_KEY");
   }
   console.log(`เรียบร้อย ค่าสำหรับ Vercel อยู่ในไฟล์ ${RESULT}: ${filled.map(([name]) => name).join(", ")}`);
 }

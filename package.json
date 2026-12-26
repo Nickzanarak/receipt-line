@@ -18,6 +18,7 @@
     "db:migrate": "node --env-file-if-exists=.env.online node_modules/drizzle-kit/bin.cjs migrate",
     "db:dev": "tsx scripts/db/dev.ts",
     "line:dev": "tsx scripts/line/dev.ts",
+    "line:setup": "tsx --env-file=.env.online scripts/line/connect.ts",
     "invites": "tsx scripts/invites.ts",
     "invites:online": "tsx --env-file=.env.online scripts/invites.ts",
     "online:setup": "tsx scripts/online/setup.ts"
