@@ -61,7 +61,17 @@ describe("the settings for Vercel", () => {
       "LINE_LOGIN_CHANNEL_ID",
       "LINE_LOGIN_CHANNEL_SECRET",
       "NEXT_PUBLIC_LIFF_ID",
+      "LINE_BOT_CHANNEL_ID",
+      "LINE_BOT_CHANNEL_SECRET",
+      "SUPABASE_URL",
+      "SUPABASE_SECRET_KEY",
+      "OPENAI_API_KEY",
+      "BILL_MODEL",
+      "BILL_EFFORT",
+      "CRON_SECRET",
     ]);
+    expect(settings.SUPABASE_URL).toBe("https://abcdefgh.supabase.co");
+    expect(settings.CRON_SECRET).toMatch(/^[0-9a-f]{32,}$/);
     expect(JSON.stringify(settings)).not.toContain("Secret123");
     expect(settings.SESSION_SECRET.length).toBeGreaterThanOrEqual(32);
     expect(new URL(settings.DATABASE_URL).password.length).toBeGreaterThanOrEqual(32);

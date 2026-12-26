@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { claim, finish, type Finished, type Job, putBack, takeUndelivered } from "@/chat/queue";
 import { SAY } from "@/chat/texts";
@@ -6,6 +5,7 @@ import type { Answer, Incoming } from "@/chat/types";
 import { channelMessages, transactions } from "@/db/schema";
 import { type Db, withScope } from "@/db/scope";
 import { logError } from "@/lib/log";
+import { stableId } from "@/lib/stable-id";
 
 const MAX_ATTEMPTS = 3;
 /** Minutes to wait after the first and after the second attempt. */
@@ -143,7 +143,7 @@ async function tell(
 
   let delivery: Delivery;
   try {
-    delivery = await channel.deliver(to, all, keyOf(id, what));
+    delivery = await channel.deliver(to, all, stableId(id, what));
   } catch (error) {
     await putBack(db, id, waiting);
     throw error;
@@ -171,12 +171,6 @@ async function remember(
         on conflict do nothing`);
     }
   });
-}
-
-/** LINE wants a UUID. The same event always gets the same one. */
-function keyOf(eventId: string, what: string): string {
-  const hex = createHash("sha256").update(`${eventId}:${what}`).digest("hex");
-  return [hex.slice(0, 8), hex.slice(8, 12), `8${hex.slice(13, 16)}`, `8${hex.slice(17, 20)}`, hex.slice(20, 32)].join("-");
 }
 
 const nameOf = (error: unknown) => (error instanceof Error ? error.name : typeof error);

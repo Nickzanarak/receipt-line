@@ -56,6 +56,14 @@ export function siteSettings(typed: Env, before: Env) {
     LINE_LOGIN_CHANNEL_ID: typed.LINE_LOGIN_CHANNEL_ID ?? "",
     LINE_LOGIN_CHANNEL_SECRET: typed.LINE_LOGIN_CHANNEL_SECRET ?? "",
     NEXT_PUBLIC_LIFF_ID: typed.NEXT_PUBLIC_LIFF_ID ?? "",
+    LINE_BOT_CHANNEL_ID: typed.LINE_BOT_CHANNEL_ID ?? "",
+    LINE_BOT_CHANNEL_SECRET: typed.LINE_BOT_CHANNEL_SECRET ?? "",
+    SUPABASE_URL: `https://${new URL(address).username.replace("app.", "")}.supabase.co`,
+    SUPABASE_SECRET_KEY: typed.SUPABASE_SECRET_KEY ?? "",
+    OPENAI_API_KEY: typed.OPENAI_API_KEY ?? "",
+    BILL_MODEL: typed.BILL_MODEL || "gpt-6-luna",
+    BILL_EFFORT: typed.BILL_EFFORT || "none",
+    CRON_SECRET: before.CRON_SECRET || secret(),
   };
 }
 

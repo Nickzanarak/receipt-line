@@ -42,7 +42,7 @@ describe("an event of LINE becomes", () => {
   });
 
   test("a message that was taken back, which cannot be answered", () => {
-    const { replyToken: _, ...rest } = base;
+    const rest = { ...base, replyToken: undefined };
     expect(toIncoming({ ...rest, type: "unsend", unsend: { messageId: "m1" } })).toEqual({
       ...from,
       replyToken: null,

@@ -30,7 +30,11 @@ export type Incoming = From &
     | { kind: "other" }
   );
 
-export type Button = { label: string } & (
+export type Button = {
+  label: string;
+  /** The one most people want. */
+  main?: true;
+} & (
   | { action: string }
   /** Opens the keyboard with this text already in it, where the app can do so. */
   | { action: string; fill: string }

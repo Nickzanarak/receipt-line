@@ -1,9 +1,30 @@
+import type { FailReason } from "@/bill/read-bill";
 import type { Answer } from "@/chat/types";
 
 const text = (words: string): Answer => ({ kind: "text", text: words });
 
 /** What we say when there is nothing to fill in. */
 export const SAY = {
-  outOfOrder: text("ระบบขัดข้องชั่วคราวครับ รับข้อความไว้แล้ว เดี๋ยวทำต่อให้อัตโนมัติ"),
-  gaveUp: text("ขอโทษครับ ลองหลายครั้งแล้วยังทำรายการนี้ไม่สำเร็จ ช่วยส่งใหม่อีกครั้งนะครับ"),
+  outOfOrder: text("ระบบขัดข้องชั่วคราว รับข้อความไว้แล้ว เดี๋ยวทำต่อให้อัตโนมัติ"),
+  gaveUp: text("ขอโทษด้วย ลองหลายครั้งแล้วยังทำรายการนี้ไม่สำเร็จ ช่วยส่งใหม่อีกครั้ง"),
+  billWaits: text("ตอนนี้ระบบอ่านบิลขัดข้อง รับบิลไว้แล้ว จะอ่านให้อัตโนมัติ ไม่ต้องส่งใหม่"),
+  suspended: text("บัญชีนี้ถูกระงับชั่วคราว ยังเปิดดูและดาวน์โหลดข้อมูลบนเว็บได้ แต่เพิ่มรายการไม่ได้"),
 } satisfies Record<string, Answer>;
+
+/** Why nothing was saved, and what to do about it. */
+export const NOT_SAVED: Record<Exclude<FailReason, "ai_unavailable" | "ai_could_not_read">, Answer> = {
+  not_financial: text("รูปนี้ไม่ใช่บิลหรือสลิป จึงไม่ได้บันทึก\nถ้าอยากจดเอง พิมพ์ได้เลย เช่น กาแฟ 65"),
+  multiple_documents: text("เห็นบิลหลายใบในรูปเดียว จึงยังไม่ได้บันทึก\nช่วยถ่ายแยกทีละใบแล้วส่งใหม่"),
+  too_large: text("รูปหรือไฟล์นี้ใหญ่เกินไป รับได้ไม่เกิน 10 MB\nลองถ่ายใหม่หรือส่งรูปที่เล็กลง"),
+  unsupported_type: text("รับเฉพาะรูป (JPG, PNG, WebP, HEIC) และ PDF\nลองถ่ายรูปบิลส่งมาแทน"),
+  unreadable_file: text("เปิดไฟล์นี้ไม่ได้ ไฟล์อาจเสีย\nลองส่งใหม่ หรือถ่ายรูปบิลส่งมาแทน"),
+  pdf_too_long: text("PDF นี้ยาวเกิน 5 หน้า\nช่วยส่งเฉพาะหน้าที่เป็นบิล"),
+  pdf_encrypted: text("PDF นี้ล็อกหรือมีรหัสผ่าน จึงอ่านไม่ได้\nช่วยส่งไฟล์ที่ไม่ล็อก หรือถ่ายรูปหน้าจอส่งมาแทน"),
+};
+
+/** `address` signs somebody up, and logs in whoever has done so. */
+export const inviteToSignUp = (address: string): Answer => ({
+  kind: "text",
+  text: "ยังไม่ได้สมัครใช้งาน จึงยังไม่ได้เก็บอะไรไว้\nกดปุ่มเพื่อสมัคร แล้วส่งบิลได้เลย",
+  buttons: [{ label: "เริ่มใช้งาน", url: address, main: true }],
+});

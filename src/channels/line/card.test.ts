@@ -65,7 +65,7 @@ describe("a card", () => {
     const words = wordsOf(card({ vendorName: null, vat: null, docNumber: "INV-1", paid: false }));
     expect(words).not.toContain("ร้าน");
     expect(words).not.toContain("VAT");
-    expect(words).toEqual(expect.arrayContaining(["เลขที่", "INV-1", "ยังไม่ได้จ่าย"]));
+    expect(words).toEqual(expect.arrayContaining(["เลขที่", "INV-1", "ยังไม่ได้จ่าย จึงยังไม่นับเป็นรายจ่าย"]));
   });
 
   test("names each doubt", () => {

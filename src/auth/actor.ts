@@ -32,10 +32,19 @@ export function findActor(db: Db, userId: string): Promise<Actor | null> {
   });
 }
 
-/** Who somebody is to us, now that their chat app has told who they are. */
-export async function sessionFor(db: Db, identity: Identity): Promise<Session> {
+/** The person behind an ID that a chat app has confirmed, or null before they sign up. */
+export async function actorOf(
+  db: Db,
+  identity: Pick<Identity, "channel" | "externalId">,
+): Promise<Actor | null> {
   const [known] = await withScope(db, { identity }, (tx) =>
     tx.select({ userId: userIdentities.userId }).from(userIdentities),
   );
-  return known && (await findActor(db, known.userId)) ? { userId: known.userId } : { identity };
+  return known ? findActor(db, known.userId) : null;
+}
+
+/** Who somebody is to us, now that their chat app has told who they are. */
+export async function sessionFor(db: Db, identity: Identity): Promise<Session> {
+  const actor = await actorOf(db, identity);
+  return actor ? { userId: actor.userId } : { identity };
 }

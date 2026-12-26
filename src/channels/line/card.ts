@@ -14,6 +14,10 @@ const EXPENSE = "#0F766E";
 const INCOME = "#1D4ED8";
 const ALERT = "#92400E";
 const ALERT_BACKGROUND = "#FEF3C7";
+const NOT_PAID = {
+  expense: "ยังไม่ได้จ่าย จึงยังไม่นับเป็นรายจ่าย",
+  income: "ยังไม่ได้รับเงิน จึงยังไม่นับเป็นรายรับ",
+};
 /** A bill can hold any amount of text, a card only 30 KB. */
 const MOST_LETTERS = 120;
 
@@ -58,7 +62,7 @@ function entryLines({ title, entry }: Card): Component[] {
     row("หมวด", entry.category),
     row("VAT", entry.vat === null ? null : `฿${formatBaht(entry.vat)}`),
     row("เลขที่", entry.docNumber),
-    row("สถานะ", entry.paid ? null : "ยังไม่ได้จ่าย"),
+    row("สถานะ", entry.paid ? null : NOT_PAID[entry.direction]),
   ].filter((line) => line !== null);
   return [
     words(title, { size: "sm", weight: "bold", color: entry.deleted ? MUTED : accent }),
@@ -108,10 +112,10 @@ function footer(buttons: Button[]): Box {
     type: "box",
     layout: buttons.length > 3 ? "vertical" : "horizontal",
     spacing: "sm",
-    contents: buttons.map((button, i) => ({
+    contents: buttons.map((button) => ({
       type: "button",
       height: "sm",
-      ...(i === 0 ? { style: "primary", color: EXPENSE } : { style: "secondary" }),
+      ...(button.main ? { style: "primary", color: EXPENSE } : { style: "secondary" }),
       action: toAction(button),
     })),
   };

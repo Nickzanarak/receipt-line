@@ -47,12 +47,14 @@ export async function prepareFile(
 ): Promise<PreparedFile> {
   if (bytes.byteLength > MAX_BYTES) throw new FileRejected("too_large");
 
-  switch (sniffType(bytes)) {
-    case "pdf":
+  switch (mediaTypeOf(bytes)) {
+    case "application/pdf":
       return preparePdf(bytes);
-    case "image":
+    case "image/jpeg":
+    case "image/png":
+    case "image/webp":
       return prepareImage(bytes);
-    case "heic":
+    case "image/heic":
       return prepareImage(await orUnreadable(() => deps.heicToJpeg(bytes)));
     case null:
       throw new FileRejected("unsupported_type");
@@ -61,16 +63,23 @@ export async function prepareFile(
 
 const HEIC_BRANDS = new Set(["heic", "heix", "heim", "heis", "hevc", "hevx", "mif1", "msf1"]);
 
+export type BillMediaType =
+  | "image/jpeg"
+  | "image/png"
+  | "image/webp"
+  | "image/heic"
+  | "application/pdf";
+
 /** Looks at the first bytes only: names and declared types can lie. */
-function sniffType(bytes: Uint8Array): "image" | "heic" | "pdf" | null {
+export function mediaTypeOf(bytes: Uint8Array): BillMediaType | null {
   const ascii = (start: number, end: number) =>
     String.fromCharCode(...bytes.subarray(start, end));
 
-  if (ascii(0, 5) === "%PDF-") return "pdf";
-  if (ascii(0, 3) === "\xff\xd8\xff") return "image"; // JPEG
-  if (ascii(0, 8) === "\x89PNG\r\n\x1a\n") return "image";
-  if (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") return "image";
-  if (ascii(4, 8) === "ftyp" && HEIC_BRANDS.has(ascii(8, 12))) return "heic";
+  if (ascii(0, 5) === "%PDF-") return "application/pdf";
+  if (ascii(0, 3) === "\xff\xd8\xff") return "image/jpeg";
+  if (ascii(0, 8) === "\x89PNG\r\n\x1a\n") return "image/png";
+  if (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") return "image/webp";
+  if (ascii(4, 8) === "ftyp" && HEIC_BRANDS.has(ascii(8, 12))) return "image/heic";
   return null;
 }
 
