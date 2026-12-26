@@ -39,12 +39,12 @@ Rules
 - direction is "income" when the business received money (ขาย, ได้รับ, ลูกค้าโอนมา), otherwise "expense".
 - description is what the money was for, in the words of the message, without the amount and the date.
 - category is one name copied from the list of that direction.
-- date is YYYY-MM-DD when the message names a day, otherwise null.`;
+- date is YYYY-MM-DD when the message names a day, such as เมื่อวาน or วันที่ 24, otherwise null.`;
 
 export const noteReader = (ask: AskAi): NoteReader => ({
   async read(message, { today, categories }) {
     const text = [
-      `Today in Thailand: ${today}`,
+      `Today in Thailand: ${today}. Yesterday (เมื่อวาน): ${addDays(today, -1)}`,
       `Categories for expenses: ${categories.expense.join(", ")}`,
       `Categories for income: ${categories.income.join(", ")}`,
       `Message: ${JSON.stringify(message)}`,
@@ -69,6 +69,8 @@ export interface TrustedItem {
 export function trustedItems(message: string, items: NoteAnswer["items"], today: IsoDate): TrustedItem[] {
   if (items.length > MOST_ITEMS) return [];
   const written = amountsIn(message);
+  // Taken for certain with one entry only. With more, it may belong to any of them.
+  const usual = items.length === 1 ? addDays(today, -daysAgoIn(message)) : today;
   const trusted: TrustedItem[] = [];
   for (const { amount, date, direction, category, ...item } of items) {
     const total = parseBaht(amount);
@@ -76,7 +78,7 @@ export function trustedItems(message: string, items: NoteAnswer["items"], today:
     const description = item.description.trim().slice(0, MOST_LETTERS);
     if (total === null || at < 0 || !description) return [];
     written.splice(at, 1);
-    const docDate = date !== null && isLikelyDay(date, today) ? date : today;
+    const docDate = date !== null && isLikelyDay(date, today) ? date : usual;
     trusted.push({ description, total, direction, category, docDate });
   }
   return trusted;
@@ -91,6 +93,11 @@ function amountsIn(message: string): Satang[] {
     const amount = parseBaht(word);
     return amount === null ? [] : [amount];
   });
+}
+
+function daysAgoIn(message: string): number {
+  if (/เมื่อวานซืน/.test(message)) return 2;
+  return /เมื่อวาน/.test(message) ? 1 : 0;
 }
 
 function isLikelyDay(date: string, today: IsoDate): boolean {

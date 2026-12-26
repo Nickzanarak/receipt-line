@@ -52,6 +52,15 @@ describe("an answer of the AI is only used", () => {
     expect(days).toEqual(["2026-12-24", ...Array(5).fill("2026-12-26")]);
   });
 
+  test("with the day the person named, also when the AI passed over it", () => {
+    const day = (text: string, ...items: NoteAnswer["items"]) => trust(text, ...items).map(({ docDate }) => docDate);
+    expect(day("ขายกาแฟ 120 เมื่อวาน", item())).toEqual(["2026-12-25"]);
+    expect(day("เมื่อวานซืนขายกาแฟ 120", item())).toEqual(["2026-12-24"]);
+    expect(day("เมื่อวานขายกาแฟ 120", item({ date: "2026-12-20" }))).toEqual(["2026-12-20"]);
+    // Which of the two was yesterday?
+    expect(day("กาแฟ 120 เมื่อวาน ชา 120", item(), item())).toEqual(["2026-12-26", "2026-12-26"]);
+  });
+
   test("with a description", () => {
     expect(trust("120", item({ description: " " }))).toEqual([]);
   });
