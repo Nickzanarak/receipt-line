@@ -70,6 +70,22 @@ describe("logging in on a computer", () => {
     });
   });
 
+  test("keeps the secrets of the login where no script and no open network can read them", async () => {
+    const started = await start(new NextRequest(`${HOME}/api/auth/line`));
+    const { back, cookie } = await login();
+    const [answer] = (await comeBack(back, cookie)).headers.getSetCookie().filter((c) => c.startsWith(`${SESSION_COOKIE}=`));
+    for (const set of [started.headers.getSetCookie()[0], answer]) {
+      expect(set).toMatch(/; Secure/i);
+      expect(set).toMatch(/; HttpOnly/i);
+      expect(set).toMatch(/; SameSite=lax/i);
+    }
+  });
+
+  test("goes home when the page they wanted is nonsense", async () => {
+    const { back, cookie } = await login({ next: "//" });
+    expect(goes(await comeBack(back, cookie))).toBe("/app");
+  });
+
   test("never leads to another site", async () => {
     const { back, cookie } = await login({ next: "https://evil.example" });
     expect(goes(await comeBack(back, cookie))).toBe("/app");

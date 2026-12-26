@@ -2,11 +2,11 @@
 
 import { useActionState } from "react";
 import { submitWaiting } from "@/app/(auth)/waiting/actions";
-import { SubmitButton, TextField } from "@/components/form";
+import { Problem, SubmitButton, TextField } from "@/components/form";
 import { useShowProblem } from "@/components/use-show-problem";
 
 export function WaitingForm({ name }: { name: string }) {
-  const [{ values, fields, done }, submit, pending] = useActionState(submitWaiting, {
+  const [{ values, fields, problem, done }, submit, pending] = useActionState(submitWaiting, {
     values: { name },
     fields: {},
   });
@@ -23,6 +23,13 @@ export function WaitingForm({ name }: { name: string }) {
         autoComplete="off"
         {...field("contact")}
       />
+      <p className="text-sm text-neutral-600">
+        เราเก็บชื่อและช่องทางติดต่อนี้ตาม
+        <a href="/privacy" target="_blank" className="underline">
+          นโยบายข้อมูลส่วนบุคคล
+        </a>
+      </p>
+      <Problem>{problem}</Problem>
       <SubmitButton pending={pending}>ลงชื่อรอคิว</SubmitButton>
     </form>
   );

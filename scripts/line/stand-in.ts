@@ -20,7 +20,7 @@ interface Grant {
   person: Person;
   redirectUri: string;
   nonce?: string;
-  challenge?: string;
+  challenge: string;
 }
 
 const secret = new TextEncoder().encode(STAND_IN_CHANNEL.channelSecret);
@@ -53,7 +53,10 @@ export async function startLine(port: number) {
         query.get("client_id") !== STAND_IN_CHANNEL.channelId ||
         !query.get("state") ||
         !redirectUri ||
-        !scopes.includes("openid")
+        !scopes.includes("openid") ||
+        // LINE allows a login without this one. Ours must always have it.
+        !query.get("code_challenge") ||
+        query.get("code_challenge_method") !== "S256"
       ) {
         return json(res, 400, { error: "invalid_request" });
       }
@@ -71,7 +74,7 @@ export async function startLine(port: number) {
         person,
         redirectUri,
         nonce: query.get("nonce") ?? undefined,
-        challenge: query.get("code_challenge") ?? undefined,
+        challenge: query.get("code_challenge")!,
       });
       back.searchParams.set("code", code);
       return res.writeHead(302, { location: back.href }).end();
@@ -91,7 +94,7 @@ export async function startLine(port: number) {
         form.get("grant_type") !== "authorization_code" ||
         !grant ||
         grant.redirectUri !== form.get("redirect_uri") ||
-        (grant.challenge && grant.challenge !== challenge)
+        grant.challenge !== challenge
       ) {
         return json(res, 400, { error: "invalid_grant" });
       }

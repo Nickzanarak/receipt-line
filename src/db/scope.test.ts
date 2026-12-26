@@ -1,3 +1,4 @@
+import { inspect } from "node:util";
 import { eq, sql, type SQL } from "drizzle-orm";
 import { beforeAll, describe, expect, test } from "vitest";
 import * as schema from "@/db/schema";
@@ -49,7 +50,11 @@ const belongsTo = ({ name, owner }: (typeof tables)[number], who: TestBusiness) 
   return sql`${sql.identifier(owner)} = ${id}`;
 };
 
-const codeOf = (error: unknown) => (error as { cause?: { code?: string } }).cause?.code;
+/** Of an error from withScope, or from a query of the test itself. */
+const codeOf = (error: unknown) => {
+  const { code, cause } = error as { code?: string; cause?: { code?: string } };
+  return code ?? cause?.code;
+};
 
 /** The rows it touched, or the reason why the database refused. */
 const attempt = (scope: Scope, statement: SQL) =>
@@ -170,7 +175,7 @@ describe("our own rows", () => {
       withScope(db, scope, (tx) => tx.update(businesses).set(values).returning({ id: businesses.id }));
     expect(await save({ vatRegistered: true })).toEqual([{ id: own.businessId }]);
     for (const values of [{ monthlyQuota: 1_000_000 }, { status: "active" }] as const) {
-      await expect(save(values)).rejects.toMatchObject({ cause: { code: NOT_ALLOWED } });
+      await expect(save(values)).rejects.toMatchObject({ code: NOT_ALLOWED });
     }
   });
 
@@ -307,4 +312,41 @@ describe("the database itself", () => {
     );
     expect(allowed).toBe(false);
   });
+});
+
+describe("an error of the database", () => {
+  const failure = (statement: SQL) =>
+    withScope(db, { userId: own.userId }, (tx) => tx.execute(statement)).catch((e: unknown) => e);
+
+  test("tells its kind, but not what the customer sent", async () => {
+    // Drizzle repeats what we sent, and Postgres the row it could not save.
+    const error = await failure(sql`insert into categories (business_id, direction, name, position)
+      values (${own.businessId}, 'expense', ${"ความลับของมาลี"}, null)`);
+    expect(error).toMatchObject({ name: "DatabaseError", code: "23502" });
+    expect(inspect(error, { depth: null, showHidden: true })).not.toContain("ความลับ");
+  });
+
+  test("is not confused with one of our own", async () => {
+    const mine = new Error("mine");
+    await expect(withScope(db, { userId: own.userId }, () => Promise.reject(mine))).rejects.toBe(mine);
+  });
+});
+
+test("nobody can be named in the history who does not belong to the business", async () => {
+  const add = (scope: Scope, userId: string | null) =>
+    attempt(scope, sql`insert into audit_log (business_id, user_id, action, changes)
+      values (${own.businessId}, ${userId}, 'edit', '{}') returning 1`);
+  const addEntry = (scope: Scope, createdBy: string | null) =>
+    withScope(db, scope, async (tx) => {
+      await tx.insert(schema.transactions).values({ ...typedExpense(own), createdBy });
+      return [];
+    }).catch(codeOf);
+  for (const [who, scope] of scopes().slice(0, 2)) {
+    expect(await add(scope, other.userId), who).toBe(NOT_ALLOWED);
+    expect(await addEntry(scope, other.userId), who).toBe(NOT_ALLOWED);
+    for (const allowed of [own.userId, null]) {
+      expect(await add(scope, allowed), who).toHaveLength(1);
+      expect(await addEntry(scope, allowed), who).toEqual([]);
+    }
+  }
 });

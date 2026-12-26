@@ -7,7 +7,12 @@ const STAND_IN_URL = "http://127.0.0.1:54330";
 const TIMEOUT_MS = 10_000;
 
 /** LINE says no: the token or code is wrong, too old, or not meant for us. */
-export class LineRefused extends Error {}
+export class LineRefused extends Error {
+  override name = "LineRefused";
+  constructor(message: string, readonly code?: string) {
+    super(message);
+  }
+}
 
 export interface LineLogin {
   channelId: string;
@@ -111,8 +116,9 @@ async function post(
     body: new URLSearchParams(form),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
-  if (response.status >= 500) throw new Error(`LINE answered with status ${response.status}`);
   // Never put the answer in the error: it can hold tokens and names.
-  if (!response.ok) throw new LineRefused(`LINE answered with status ${response.status}`);
+  const code = `status ${response.status}`;
+  if (response.status >= 500) throw Object.assign(new Error("LINE is out of order"), { code });
+  if (!response.ok) throw new LineRefused("LINE refused", code);
   return response.json();
 }

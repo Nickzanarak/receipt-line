@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { beforeAll, expect, test } from "vitest";
 import { findActor, sessionFor } from "@/auth/actor";
 import * as schema from "@/db/schema";
-import { withScope } from "@/db/scope";
+import { type Scope, withScope } from "@/db/scope";
 import {
   addFullBusiness,
   createTestDb,
@@ -50,16 +50,18 @@ test.each([
   ["business", schema.businesses, () => shop.businessId],
   ["person", schema.users, () => shop.userId],
 ] as const)("a suspended %s can read but not add", async (_, table, id) => {
-  const add = () =>
-    withScope(db, { userId: shop.userId }, async (tx) => {
+  // A job of ours, such as reading a bill from LINE, asks for the business only.
+  const scopes = [{ userId: shop.userId }, { businessId: shop.businessId }];
+  const add = (scope: Scope) =>
+    withScope(db, scope, async (tx) => {
       await tx.insert(schema.transactions).values(typedExpense(shop));
     });
-  const upload = () =>
-    withScope(db, { userId: shop.userId }, async (tx) => {
+  const upload = (scope: Scope) =>
+    withScope(db, scope, async (tx) => {
       await tx.insert(schema.files).values({
         businessId: shop.businessId,
         storagePath: `shop/${crypto.randomUUID()}.jpg`,
-        sha256: "b".repeat(64),
+        sha256: crypto.randomUUID().replaceAll("-", "").repeat(2),
         mediaType: "image/jpeg",
         sizeBytes: 1000,
       });
@@ -72,13 +74,17 @@ test.each([
 
   await setStatus("suspended");
   expect(await findActor(db, shop.userId)).toMatchObject({ suspended: true });
-  await expect(add()).rejects.toMatchObject({ cause: { code: "42501" } });
-  await expect(upload()).rejects.toMatchObject({ cause: { code: "42501" } });
+  for (const scope of scopes) {
+    await expect(add(scope)).rejects.toMatchObject({ code: "42501" });
+    await expect(upload(scope)).rejects.toMatchObject({ code: "42501" });
+  }
   expect(await read()).toEqual(before);
 
   await setStatus("active");
   expect(await findActor(db, shop.userId)).toMatchObject({ suspended: false });
-  await upload();
-  await add();
-  expect(await read()).toHaveLength(before.length + 1);
+  for (const scope of scopes) {
+    await upload(scope);
+    await add(scope);
+  }
+  expect(await read()).toHaveLength(before.length + 2);
 });

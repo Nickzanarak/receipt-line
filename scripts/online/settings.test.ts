@@ -78,11 +78,23 @@ describe("the settings for Vercel", () => {
   });
 });
 
+test("the secrets of one project never reach another", () => {
+  const other = { DATABASE_ADMIN_URL: ADMIN.replace("abcdefgh", "zyxwvuts") };
+  expect(() => siteSettings(other, siteSettings({ DATABASE_ADMIN_URL: ADMIN }, {}))).toThrow(".env.vercel");
+});
+
 test("the app can log in afterwards, but still cannot skip the rules", async () => {
-  await openAppLogin(db, "0123456789abcdef");
+  await openAppLogin(db, "0123456789abcdef", { replace: true });
   const { rows } = await db.execute(
     sql`select rolcanlogin, rolbypassrls, rolsuper from pg_roles where rolname = 'app'`,
   );
   expect(rows).toEqual([{ rolcanlogin: true, rolbypassrls: false, rolsuper: false }]);
   await expect(openAppLogin(db, "it's")).rejects.toThrow();
+});
+
+test("the password of a running site is only replaced on purpose", async () => {
+  await db.$client.exec("alter role app nologin");
+  await openAppLogin(db, "aaaa");
+  await expect(openAppLogin(db, "bbbb")).rejects.toMatchObject({ cause: { message: expect.stringContaining("--new-password") } });
+  await openAppLogin(db, "bbbb", { replace: true });
 });

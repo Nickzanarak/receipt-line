@@ -3,8 +3,8 @@ export const HOME = "/app";
 
 /** The page to go on to, but only if it is on our own site. */
 export function nextPath(wanted: string | null | undefined): string {
-  if (!wanted?.startsWith("/")) return HOME;
   const here = "https://here.invalid";
+  if (!wanted?.startsWith("/") || !URL.canParse(wanted, here)) return HOME;
   const url = new URL(wanted, here);
   const path = url.pathname + url.search + url.hash;
   // A path that starts with two slashes would be read as another site.

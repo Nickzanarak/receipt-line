@@ -45,9 +45,13 @@ export function appAddress(adminAddress: string, password: string): string {
 
 /** What Vercel gets. The admin's login is not among it. */
 export function siteSettings(typed: Env, before: Env) {
-  const password = before.DATABASE_URL ? new URL(before.DATABASE_URL).password : secret();
+  const running = before.DATABASE_URL ? new URL(before.DATABASE_URL) : null;
+  const address = appAddress(typed.DATABASE_ADMIN_URL ?? "", running?.password ?? secret());
+  if (running && running.username !== new URL(address).username) {
+    throw new Error(".env.vercel เป็นของฐานข้อมูลอีกโปรเจกต์ ย้ายไฟล์นั้นไปเก็บที่อื่นก่อน แล้วสั่งใหม่ เพื่อไม่ให้สองระบบใช้รหัสเดียวกัน");
+  }
   return {
-    DATABASE_URL: appAddress(typed.DATABASE_ADMIN_URL ?? "", password),
+    DATABASE_URL: address,
     SESSION_SECRET: before.SESSION_SECRET || secret(),
     LINE_LOGIN_CHANNEL_ID: typed.LINE_LOGIN_CHANNEL_ID ?? "",
     LINE_LOGIN_CHANNEL_SECRET: typed.LINE_LOGIN_CHANNEL_SECRET ?? "",
@@ -57,12 +61,25 @@ export function siteSettings(typed: Env, before: Env) {
 
 const secret = () => randomBytes(32).toString("hex");
 
-/** Migrations make the login "app" without a password. This gives it one. */
+/**
+ * Migrations make the login "app" without a password. This gives it one. A site
+ * that runs with another password would stop, so replacing one must be meant.
+ */
 export async function openAppLogin(
   db: { execute: (statement: ReturnType<typeof sql.raw>) => PromiseLike<unknown> },
   password: string,
+  { replace = false } = {},
 ) {
   // ALTER ROLE takes no parameters, so only our own kind of password may pass.
   if (!/^[0-9a-f]+$/.test(password)) throw new Error("unexpected characters in the password");
+  if (!replace) {
+    await db.execute(
+      sql.raw(`do $$ begin
+        if exists (select from pg_roles where rolname = 'app' and rolcanlogin) then
+          raise exception 'ตัวเว็บมีรหัสผ่านฐานข้อมูลอยู่แล้ว แต่ไม่พบในไฟล์ .env.vercel ถ้าตั้งใหม่ เว็บจะหยุดจนกว่าจะใส่ค่าใหม่ใน Vercel ถ้าตั้งใจ ให้สั่ง npm run online:setup -- --new-password';
+        end if;
+      end $$`),
+    );
+  }
   await db.execute(sql.raw(`alter role app with login password '${password}'`));
 }

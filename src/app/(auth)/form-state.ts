@@ -3,8 +3,12 @@ export interface FormState {
   values: Record<string, string>;
   /** What is wrong with each field. */
   fields: Record<string, string>;
+  /** What went wrong that no field can repair. */
+  problem?: string;
   done?: boolean;
 }
+
+export const TRY_AGAIN = "บันทึกไม่สำเร็จ ข้อมูลที่กรอกยังอยู่ กรุณาลองอีกครั้ง";
 
 export const valuesOf = (data: FormData): Record<string, string> =>
   Object.fromEntries(

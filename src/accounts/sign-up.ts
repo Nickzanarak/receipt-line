@@ -17,8 +17,26 @@ export type SignUpResult =
   | { ok: false; problem: "code_unknown" | "code_used" }
   | Invalid;
 
+/**
+ * As people see it: without characters that cannot be seen, and with every
+ * letter written in one way, so that names can be compared. The joiner stays,
+ * because some emoji are made with it.
+ */
+const visible = (typed: string) =>
+  typed
+    .normalize("NFC")
+    .replace(/(?!\u200d)\p{Cf}/gu, "")
+    .replace(/[\s\p{Cc}]+/gu, " ")
+    .trim();
+
 const text = (missing: string, max: number) =>
-  z.string(missing).trim().min(1, missing).max(max, `ยาวได้ไม่เกิน ${max} ตัวอักษร`);
+  z
+    .string(missing)
+    .transform(visible)
+    .pipe(z.string().regex(/[\p{L}\p{N}]/u, missing).max(max, `ยาวได้ไม่เกิน ${max} ตัวอักษร`));
+/** An email address, or as many digits as a phone number has. */
+const isReachable = (contact: string) =>
+  /[^\s@]@[^\s@]+\.[^\s@]/.test(contact) || (contact.match(/\p{Nd}/gu) ?? []).length >= 9;
 const accepted = (missing: string) => z.literal("on", missing);
 
 const SignUpForm = z.object({
@@ -46,7 +64,10 @@ const SignUpForm = z.object({
 
 const WaitingForm = z.object({
   name: text("กรุณาใส่ชื่อของคุณ", 100),
-  contact: text("กรุณาใส่เบอร์โทรหรืออีเมล", 200),
+  contact: text("กรุณาใส่เบอร์โทรหรืออีเมล", 200).refine(
+    isReachable,
+    "กรุณาใส่เบอร์โทรให้ครบทุกหลัก หรืออีเมลที่มี @",
+  ),
 });
 
 /**

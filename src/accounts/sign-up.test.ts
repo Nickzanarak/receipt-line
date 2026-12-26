@@ -86,6 +86,24 @@ describe("signing up", () => {
     expect(business).toMatchObject({ type: null, vatRegistered: false, taxId: null });
   });
 
+  test("keeps names as people see them, so that they match those on slips", async () => {
+    const result = await signUp(db, someone(), form({ name: "\ufeffมา\u200bลี \u0000 มีสุข", businessName: "Cafe\u0301" }));
+    if (!result.ok) throw new Error(JSON.stringify(result));
+    const [user] = await db.select().from(schema.users).where(eq(schema.users.id, result.userId));
+    expect(user.name).toBe("มาลี มีสุข");
+    expect(await findActor(db, result.userId)).toMatchObject({ businessName: "Caf\u00e9" });
+  });
+
+  test("makes a second tap of the same person wait for the first", async () => {
+    // One connection cannot show the waiting itself, only the lock it waits for.
+    const locks = await withScope(db, { identity: someone() }, async (tx) => {
+      await tx.execute(sql`select private.join_waiting_list('x', 'x')`);
+      return tx.$count(sql`pg_locks`, sql`locktype = 'advisory' and granted`);
+    });
+    expect(locks).toBe(1);
+    await db.delete(schema.invites).where(sql`code is null`);
+  });
+
   test("is not possible with a code that is unknown or already used", async () => {
     await signUp(db, someone(), form());
     const before = await counts();
@@ -126,6 +144,7 @@ describe("signing up", () => {
     ["no terms", { terms: undefined }, ["terms"]],
     ["no privacy policy", { privacy: undefined }, ["privacy"]],
     ["a blank name", { name: "  " }, ["name"]],
+    ["names that nobody can see", { name: "\u200b", businessName: "\u0000 -" }, ["name", "businessName"]],
     ["no business", { businessName: "" }, ["businessName"]],
     ["no code", { code: " - " }, ["code"]],
     ["no answer about VAT", { vat: undefined }, ["vat"]],
@@ -152,7 +171,7 @@ describe("signing up", () => {
     for (const scope of [{ userId: crypto.randomUUID() }, { businessId: crypto.randomUUID() }]) {
       for (const call of calls) {
         const attempt = withScope(db, scope, (tx) => tx.execute(call));
-        await expect(attempt).rejects.toMatchObject({ cause: { code: "42501" } });
+        await expect(attempt).rejects.toMatchObject({ code: "42501" });
       }
     }
     expect(await inviteOf(code)).toMatchObject({ usedAt: null });
@@ -177,9 +196,9 @@ describe("the waiting list", () => {
 
   test("has everybody once, with what they told us last", async () => {
     const identity = someone();
-    expect(await joinWaitingList(db, identity, { name: "A", contact: "081" })).toEqual({ ok: true });
-    expect(await joinWaitingList(db, identity, { name: " B ", contact: " 082 " })).toEqual({ ok: true });
-    expect(await waiting()).toMatchObject([{ name: "B", contact: "082", usedAt: null, businessId: null }]);
+    expect(await joinWaitingList(db, identity, { name: "A", contact: "081-234-5678" })).toEqual({ ok: true });
+    expect(await joinWaitingList(db, identity, { name: " B ", contact: " b@example.com " })).toEqual({ ok: true });
+    expect(await waiting()).toMatchObject([{ name: "B", contact: "b@example.com", usedAt: null, businessId: null }]);
     expect(await sessionFor(db, identity)).toEqual({ identity });
 
     const result = await signUp(db, identity, form());
@@ -188,7 +207,7 @@ describe("the waiting list", () => {
     const [user] = await db.select().from(schema.users).where(eq(schema.users.id, (result as { userId: string }).userId));
     expect(user.name).toBe("มาลี มีสุข");
 
-    await joinWaitingList(db, identity, { name: "again", contact: "083" });
+    await joinWaitingList(db, identity, { name: "again", contact: "0812345678" });
     expect(await waiting()).toEqual([]);
   });
 
@@ -197,4 +216,16 @@ describe("the waiting list", () => {
     expect(result).toMatchObject({ ok: false, fields: { name: expect.any(String), contact: expect.any(String) } });
     expect(await waiting()).toEqual([]);
   });
+
+  test.each(["x", "081", "มาลี", "a@b", "12345678"])("refuses %j, which nobody can call or write to", async (contact) => {
+    const result = await joinWaitingList(db, someone(), { name: "A", contact });
+    expect(result).toMatchObject({ ok: false, fields: { contact: expect.any(String) } });
+  });
+
+  test.each(["02 123 4567", "๐๘๑-๒๓๔-๕๖๗๘", "+66 81 234 5678", "a.b@example.co.th", "LINE หรือโทร 0812345678"])(
+    "takes %j",
+    async (contact) => {
+      expect(await joinWaitingList(db, someone(), { name: "A", contact })).toEqual({ ok: true });
+    },
+  );
 });

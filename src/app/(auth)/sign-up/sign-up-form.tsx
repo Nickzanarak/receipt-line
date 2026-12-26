@@ -6,7 +6,7 @@ import { Problem, SelectField, SubmitButton, TextField } from "@/components/form
 import { useShowProblem } from "@/components/use-show-problem";
 
 export function SignUpForm({ name, businessTypes }: { name: string; businessTypes: string[] }) {
-  const [{ values, fields }, submit, pending] = useActionState(submitSignUp, {
+  const [{ values, fields, problem }, submit, pending] = useActionState(submitSignUp, {
     values: { name },
     fields: {},
   });
@@ -82,6 +82,7 @@ export function SignUpForm({ name, businessTypes }: { name: string; businessType
           <Problem>{fields[id]}</Problem>
         </div>
       ))}
+      <Problem>{problem}</Problem>
       <SubmitButton pending={pending}>สมัครใช้งาน</SubmitButton>
     </form>
   );

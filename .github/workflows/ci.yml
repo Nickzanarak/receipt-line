@@ -6,6 +6,12 @@ on:
 permissions:
   contents: read
 
+# One push after the other: an older one can never go online over a newer one,
+# and nothing is stopped halfway through a migration.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -30,13 +36,8 @@ jobs:
     timeout-minutes: 15
     environment: test-site
     env:
-      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
       VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-    # One at a time, and never stopped halfway through a migration.
-    concurrency:
-      group: test-site
-      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -49,6 +50,8 @@ jobs:
           DATABASE_ADMIN_URL: ${{ secrets.DATABASE_ADMIN_URL }}
       # Says which setting is wrong, never what is in it.
       - name: Check the keys for Vercel
+        env: &vercel-login # Only for the steps that need it, not for those that install packages.
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
           wrong() { echo "::error title=$1::$2"; exit 1; }
           for name in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID; do
@@ -73,8 +76,11 @@ jobs:
           SCRIPT
           chmod +x "$RUNNER_TEMP/run-vercel"
       - name: Get the settings from Vercel
+        env: *vercel-login
         run: '"$RUNNER_TEMP/run-vercel" pull --yes --environment=production'
       - name: Build for Vercel
+        env: *vercel-login
         run: '"$RUNNER_TEMP/run-vercel" build --prod'
       - name: Deploy to Vercel
+        env: *vercel-login
         run: '"$RUNNER_TEMP/run-vercel" deploy --prebuilt --prod'

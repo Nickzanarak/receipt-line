@@ -3,7 +3,12 @@
  * database and of others can hold names, tax IDs and what was on a bill.
  */
 export function logError(what: string, error: unknown): void {
-  const cause = error instanceof Error ? (error.cause as { code?: unknown } | undefined) : undefined;
-  const kind = error instanceof Error ? error.constructor.name : typeof error;
-  console.error(what, kind, typeof cause?.code === "string" ? cause.code : "");
+  // The name and not the class: the build shortens the names of our classes.
+  const { name, code, cause } = (error instanceof Error ? error : {}) as {
+    name?: string;
+    code?: unknown;
+    cause?: { code?: unknown };
+  };
+  const detail = [code, cause?.code].find((value) => typeof value === "string") ?? "";
+  console.error(what, name ?? typeof error, detail);
 }

@@ -34,7 +34,8 @@ async function main() {
     return;
   }
   const typed = read(TYPED);
-  const settings = siteSettings(typed, read(RESULT));
+  const before = read(RESULT);
+  const settings = siteSettings(typed, before);
 
   console.log("1/3 สร้างตารางในฐานข้อมูลออนไลน์");
   execFileSync(process.execPath, ["node_modules/drizzle-kit/bin.cjs", "migrate"], {
@@ -44,7 +45,8 @@ async function main() {
 
   console.log("2/3 ตั้งรหัสผ่านให้ตัวเว็บ");
   const admin = connect(readable(typed.DATABASE_ADMIN_URL ?? ""));
-  await openAppLogin(admin, new URL(settings.DATABASE_URL).password).finally(() => admin.$client.end());
+  const replace = Boolean(before.DATABASE_URL) || process.argv.includes("--new-password");
+  await openAppLogin(admin, new URL(settings.DATABASE_URL).password, { replace }).finally(() => admin.$client.end());
   const filled = Object.entries(settings).filter(([, value]) => value);
   writeFileSync(RESULT, filled.map(([name, value]) => `${name}=${value}\n`).join(""));
 

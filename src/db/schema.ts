@@ -55,15 +55,29 @@ const only = (name: string, rows: SQL, action: "all" | "select" | "update" = "al
     withCheck: action === "select" ? undefined : rows,
   });
 
-/** A suspended account can look and download, but not add. */
+/**
+ * A suspended account can look and download, but not add. A job of ours asks for
+ * the business only, so its owner counts as well as the person who is asking.
+ */
 const notSuspended = (name: string, businessId: AnyPgColumn) =>
   pgPolicy(name, {
     as: "restrictive",
     to: app,
     for: "insert",
     withCheck: sql`${businessId} in (select id from businesses where status = 'active')
-      and not exists (select 1 from users
-        where id = (select private.current_user_id()) and status <> 'active')`,
+      and not exists (select 1 from users where status <> 'active' and (
+        id = (select private.current_user_id())
+        or id in (select user_id from memberships where business_id = ${businessId} and role = 'owner')))`,
+  });
+
+/** Whoever is named as the one who did it belongs to the business. */
+const byOneOfUs = (name: string, userId: AnyPgColumn, businessId: AnyPgColumn) =>
+  pgPolicy(name, {
+    as: "restrictive",
+    to: app,
+    for: "insert",
+    withCheck: sql`${userId} is null
+      or ${userId} in (select user_id from memberships where business_id = ${businessId})`,
   });
 
 const id = () => uuid().primaryKey().defaultRandom();
@@ -292,6 +306,7 @@ export const transactions = pgTable(
       .where(sql`${t.deletedAt} is not null`),
     only("transactions_mine", isMine(t.businessId)),
     notSuspended("transactions_not_suspended", t.businessId),
+    byOneOfUs("transactions_by_one_of_us", t.createdBy, t.businessId),
   ],
 );
 
@@ -391,6 +406,7 @@ export const auditLog = pgTable(
     }).onDelete("cascade"),
     index("audit_log_transaction_idx").on(t.businessId, t.transactionId),
     only("audit_log_mine", isMine(t.businessId)),
+    byOneOfUs("audit_log_by_one_of_us", t.userId, t.businessId),
   ],
 );
 
