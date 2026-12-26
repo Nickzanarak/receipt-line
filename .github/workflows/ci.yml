@@ -29,6 +29,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: test-site
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
     # One at a time, and never stopped halfway through a migration.
     concurrency:
       group: test-site
@@ -43,12 +47,22 @@ jobs:
       - run: npm run db:migrate
         env:
           DATABASE_ADMIN_URL: ${{ secrets.DATABASE_ADMIN_URL }}
-      - name: Deploy to Vercel
+      # Says which setting is wrong, never what is in it.
+      - name: Check the keys for Vercel
         run: |
-          npx --yes vercel@54 pull --yes --environment=production
-          npx --yes vercel@54 build --prod
-          npx --yes vercel@54 deploy --prebuilt --prod
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          wrong() { echo "::error title=$1::$2"; exit 1; }
+          for name in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID; do
+            [ -n "${!name}" ] || wrong "$name" "missing"
+            [[ "${!name}" =~ ^[A-Za-z0-9_-]+$ ]] || wrong "$name" "has a quote, space or other extra character"
+          done
+          [[ "$VERCEL_ORG_ID" == team_* ]] || wrong VERCEL_ORG_ID "does not start with team_"
+          [[ "$VERCEL_PROJECT_ID" == prj_* ]] || wrong VERCEL_PROJECT_ID "does not start with prj_"
+          status=$(curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $VERCEL_TOKEN" \
+            "https://api.vercel.com/v9/projects/$VERCEL_PROJECT_ID?teamId=$VERCEL_ORG_ID")
+          [ "$status" = 200 ] || wrong VERCEL_TOKEN "Vercel answers $status for this token and project"
+      - name: Get the settings from Vercel
+        run: npx --yes vercel@54 pull --yes --environment=production
+      - name: Build for Vercel
+        run: npx --yes vercel@54 build --prod
+      - name: Deploy to Vercel
+        run: npx --yes vercel@54 deploy --prebuilt --prod
