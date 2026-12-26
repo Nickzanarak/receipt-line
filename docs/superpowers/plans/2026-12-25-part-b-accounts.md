@@ -205,3 +205,12 @@ Needs the owner's accounts: GitHub, Supabase, Vercel, LINE Official Account (tes
 - [x] **Step 4:** Change one word, push, and see it on the test site without further work.
 
 After Task 5: independent review of the whole part, as in part A.
+
+## After the independent review (26 Dec 2026)
+
+The review found no way from one customer to another. Its findings are fixed, except these, which belong to later parts:
+
+- **Part C, before files are stored:** `files.storage_path` must start with the business of its row, and a file must leave the storage before its row is deleted, because the path goes with the row.
+- **Every migration:** it runs a few minutes before the new code, so the running version must still work with it, especially the parameters of `private.sign_up`. After merging branches, the times in `meta/_journal.json` must still increase: Drizzle silently skips an older one.
+- **Part E, the owner's page:** a code for somebody on the waiting list gets a row of its own. Put on the waiting row, a code that somebody else uses would take the waiting person off the list.
+- **Before the first real customer:** check the certificate of the database server. Now the connection is encrypted, but somebody in between could pose as the server and receive the admin's login.
