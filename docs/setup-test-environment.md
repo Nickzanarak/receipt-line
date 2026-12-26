@@ -41,15 +41,17 @@
 
 จากนั้นส่งโค้ดขึ้น branch `main` แล้วจดที่อยู่เว็บที่ได้
 
-## 5. LINE
-1. สมัคร LINE Official Account สำหรับทดสอบที่ https://entry.line.biz
-2. ใน https://manager.line.biz เปิดใช้ **Messaging API** และเลือกหรือสร้าง provider ข้อนี้เปลี่ยนทีหลังไม่ได้
-3. เข้า https://developers.line.biz/console ด้วยบัญชีเดียวกัน เลือก **provider เดิม** แล้วสร้างช่อง **LINE Login**: Region ไทย, App type เลือก **Web app**
-4. แท็บ LINE Login ใส่ Callback URL: `https://<ที่อยู่เว็บ>/api/auth/line/callback`
-5. แท็บ LIFF กด **Add**: Size `Full`, Endpoint URL `https://<ที่อยู่เว็บ>/line`, Scopes `openid` และ `profile`
-6. ใส่ Channel ID, Channel secret (แท็บ Basic settings) และ LIFF ID ใน `.env.online` สั่ง `npm run online:setup` อีกครั้ง นำเข้า `.env.vercel` ที่ Vercel ใหม่ แล้ว deploy ใหม่
+## 5. LINE (ล็อกอิน)
+1. เข้า https://developers.line.biz/console ด้วย **บัญชี LINE** ของตัวเอง ครั้งแรกจะให้กรอกชื่อกับอีเมล
+2. กด **Create a new provider** ตั้งชื่อธุรกิจหรือชื่อบริการ (ห้ามมีคำว่า LINE)
+3. ใน provider นั้น สร้าง channel แบบ **LINE Login**: Region **Thailand**, App types **Web app**
+4. แท็บ **LINE Login** ใส่ Callback URL: `https://<ที่อยู่เว็บ>/api/auth/line/callback`
+5. แท็บ **LIFF** กด **Add**: Size `Full`, Endpoint URL `https://<ที่อยู่เว็บ>/line`, Scopes `openid` และ `profile`
+6. ใน Vercel > Settings > Environment Variables เพิ่ม 3 ค่า เฉพาะ **Production**: `LINE_LOGIN_CHANNEL_ID`, `LINE_LOGIN_CHANNEL_SECRET` (แท็บ Basic settings) และ `NEXT_PUBLIC_LIFF_ID` (แท็บ LIFF) แล้ว deploy ใหม่
 
-ช่องที่ยังเป็นสถานะ **Developing** มีแค่คุณกับคนที่เพิ่มเป็น Tester ที่ล็อกอินได้ ให้คงไว้แบบนี้ระหว่างทดสอบ
+ช่องที่ยังเป็นสถานะ **Developing** มีแค่คุณกับคนที่เพิ่มเป็น Tester ที่ล็อกอินได้ ให้คงไว้แบบนี้ระหว่างทดสอบ (เปลี่ยนเป็น Published แล้วย้อนกลับไม่ได้)
+
+LINE Official Account ทำตอนสร้างบอท (ส่วน C) และต้องเลือก **provider เดียวกันนี้** ตอนเปิด Messaging API เพราะเปลี่ยนทีหลังไม่ได้
 
 ## 6. รหัสเชิญ
 `npm run invites:online -- 1`
