@@ -197,11 +197,11 @@ Needs the owner's accounts: GitHub, Supabase, Vercel, LINE Official Account (tes
 - GitHub Actions does it in order: checks, then `db:migrate`, then deployment. Vercel's own deployment on push is switched off, so code never runs before its tables exist.
 - GitHub holds `DATABASE_ADMIN_URL` (session pooler, port 5432, because GitHub has no IPv6). Vercel holds only `DATABASE_URL` (role `app`, transaction pooler, port 6543).
 - Supabase's public Data API is switched off. We do not use it.
-- Messaging API and LINE Login channels sit under one LINE provider, so both give the same user ID.
+- Messaging API and LINE Login channels sit under one LINE provider, so both give the same user ID. The LINE Official Account itself is created in part C.
 
-- [ ] **Step 1:** Owner's guide, then the accounts, one at a time.
-- [ ] **Step 2:** Workflow and first deployment.
-- [ ] **Step 3: Live checks:** the login of the running app cannot skip RLS; the public API answers nothing; log in on a computer and inside LINE on a phone, and both reach the same business; sign up with a real code; a second person cannot see the first one's data.
-- [ ] **Step 4:** Change one word, push, and see it on the test site without further work.
+- [x] **Step 1:** Owner's guide, then the accounts, one at a time.
+- [x] **Step 2:** Workflow and first deployment.
+- [x] **Step 3: Live checks:** the login of the running app cannot skip RLS; the public API answers nothing; log in on a computer and inside LINE on a phone, and both reach the same business; sign up with a real code; a second person cannot see the first one's data.
+- [x] **Step 4:** Change one word, push, and see it on the test site without further work.
 
 After Task 5: independent review of the whole part, as in part A.
