@@ -60,9 +60,21 @@ jobs:
           status=$(curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $VERCEL_TOKEN" \
             "https://api.vercel.com/v9/projects/$VERCEL_PROJECT_ID?teamId=$VERCEL_ORG_ID")
           [ "$status" = 200 ] || wrong VERCEL_TOKEN "Vercel answers $status for this token and project"
+      # The end of a failed command becomes a note that can be read without logging in.
+      - name: Prepare the Vercel tool
+        run: |
+          npm install --global vercel@69
+          cat > "$RUNNER_TEMP/run-vercel" <<'SCRIPT'
+          #!/usr/bin/env bash
+          set -o pipefail
+          vercel "$@" < /dev/null 2>&1 | tee "$RUNNER_TEMP/vercel.log" && exit 0
+          echo "::error title=vercel $1::$(grep -iE 'error|message|reason' "$RUNNER_TEMP/vercel.log" | tail -4 | tr '\n' ' ')"
+          exit 1
+          SCRIPT
+          chmod +x "$RUNNER_TEMP/run-vercel"
       - name: Get the settings from Vercel
-        run: npx --yes vercel@54 pull --yes --environment=production
+        run: '"$RUNNER_TEMP/run-vercel" pull --yes --environment=production'
       - name: Build for Vercel
-        run: npx --yes vercel@54 build --prod
+        run: '"$RUNNER_TEMP/run-vercel" build --prod'
       - name: Deploy to Vercel
-        run: npx --yes vercel@54 deploy --prebuilt --prod
+        run: '"$RUNNER_TEMP/run-vercel" deploy --prebuilt --prod'
