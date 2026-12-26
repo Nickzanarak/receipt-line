@@ -1,0 +1,132 @@
+import type { messagingApi } from "@line/bot-sdk";
+import type { Answer, Button } from "@/chat/types";
+import type { EntryView } from "@/entries/entry";
+import { doubtText } from "@/entries/words";
+import { formatBaht } from "@/lib/money";
+import { formatThaiDate } from "@/lib/thai-date";
+
+type Box = messagingApi.FlexBox;
+type Component = messagingApi.FlexComponent;
+
+const INK = "#1F2937";
+const MUTED = "#6B7280";
+const EXPENSE = "#0F766E";
+const INCOME = "#1D4ED8";
+const ALERT = "#92400E";
+const ALERT_BACKGROUND = "#FEF3C7";
+/** A bill can hold any amount of text, a card only 30 KB. */
+const MOST_LETTERS = 120;
+
+/** Our answers in the form in which LINE wants its messages. */
+export function toMessages(answers: Answer[]): messagingApi.Message[] {
+  return answers.map((answer) => {
+    if (answer.kind === "card") {
+      return bubble(previewOf(answer), entryLines(answer), answer.buttons);
+    }
+    const { text, buttons = [] } = answer;
+    if (buttons.length === 0) return { type: "text", text };
+    return bubble(text, [{ type: "text", text, wrap: true, size: "md", color: INK }], buttons);
+  });
+}
+
+function bubble(altText: string, contents: Component[], buttons: Button[]): messagingApi.FlexMessage {
+  return {
+    type: "flex",
+    altText: short(altText, 400),
+    contents: {
+      type: "bubble",
+      size: "mega",
+      body: { type: "box", layout: "vertical", spacing: "sm", contents },
+      ...(buttons.length > 0 ? { footer: footer(buttons) } : {}),
+    },
+  };
+}
+
+type Card = Extract<Answer, { kind: "card" }>;
+
+function previewOf({ title, entry }: Card): string {
+  const parts = [title, entry.total !== null && `฿${formatBaht(entry.total)}`, entry.vendorName];
+  return parts.filter(Boolean).join(" ");
+}
+
+function entryLines({ title, entry }: Card): Component[] {
+  const accent = entry.direction === "income" ? INCOME : EXPENSE;
+  const amount = entry.total === null ? "ยังไม่มียอดเงิน" : `฿${formatBaht(entry.total)}`;
+  const rows = [
+    row(entry.direction === "income" ? "จาก" : "ร้าน", entry.vendorName),
+    row("วันที่", formatThaiDate(entry.docDate)),
+    row("หมวด", entry.category),
+    row("VAT", entry.vat === null ? null : `฿${formatBaht(entry.vat)}`),
+    row("เลขที่", entry.docNumber),
+    row("สถานะ", entry.paid ? null : "ยังไม่ได้จ่าย"),
+  ].filter((line) => line !== null);
+  return [
+    words(title, { size: "sm", weight: "bold", color: entry.deleted ? MUTED : accent }),
+    words(amount, { size: entry.total === null ? "lg" : "xxl", weight: "bold", color: INK }),
+    ...(entry.description ? [words(entry.description, { size: "sm", color: MUTED })] : []),
+    { type: "separator", margin: "md" },
+    { type: "box", layout: "vertical", spacing: "sm", margin: "md", contents: rows },
+    ...(entry.doubts.length > 0 && !entry.deleted ? [doubtBox(entry)] : []),
+  ];
+}
+
+function row(label: string, value: string | null): Box | null {
+  if (!value) return null;
+  return {
+    type: "box",
+    layout: "baseline",
+    spacing: "md",
+    contents: [
+      { type: "text", text: label, size: "sm", color: MUTED, flex: 2 },
+      { ...words(value, { size: "sm", color: INK }), flex: 6 },
+    ],
+  };
+}
+
+function doubtBox(entry: EntryView): Box {
+  return {
+    type: "box",
+    layout: "vertical",
+    spacing: "xs",
+    margin: "lg",
+    paddingAll: "md",
+    cornerRadius: "md",
+    backgroundColor: ALERT_BACKGROUND,
+    contents: entry.doubts.map((doubt) =>
+      words(`⚠ ${doubtText(doubt, entry)}`, { size: "sm", color: ALERT }),
+    ),
+  };
+}
+
+const words = (
+  text: string,
+  style: Pick<messagingApi.FlexText, "size" | "weight" | "color">,
+): messagingApi.FlexText => ({ type: "text", text: short(text), wrap: true, ...style });
+
+function footer(buttons: Button[]): Box {
+  return {
+    type: "box",
+    layout: buttons.length > 3 ? "vertical" : "horizontal",
+    spacing: "sm",
+    contents: buttons.map((button, i) => ({
+      type: "button",
+      height: "sm",
+      ...(i === 0 ? { style: "primary", color: EXPENSE } : { style: "secondary" }),
+      action: toAction(button),
+    })),
+  };
+}
+
+function toAction(button: Button): messagingApi.Action {
+  const { label } = button;
+  if ("url" in button) return { type: "uri", label, uri: button.url };
+  if ("fill" in button) {
+    // The person goes on typing, so nothing is said in their name yet.
+    const { action: data, fill: fillInText } = button;
+    return { type: "postback", label, data, inputOption: "openKeyboard", fillInText };
+  }
+  return { type: "postback", label, data: button.action, displayText: label };
+}
+
+const short = (text: string, most = MOST_LETTERS) =>
+  text.length > most ? `${text.slice(0, most - 1)}…` : text;

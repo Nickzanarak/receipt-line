@@ -86,3 +86,11 @@ function expandYear(shortYear: number, month: number, day: number, today: IsoDat
   const buddhist = 2500 + shortYear - BUDDHIST_ERA_OFFSET;
   return distance(common) <= distance(buddhist) ? common : buddhist;
 }
+
+const SHORT_MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+
+/** As people write it here: "24 ธ.ค. 2569". */
+export function formatThaiDate(date: IsoDate): string {
+  const [year, month, day] = date.split("-").map(Number);
+  return `${day} ${SHORT_MONTHS[month - 1]} ${year + BUDDHIST_ERA_OFFSET}`;
+}

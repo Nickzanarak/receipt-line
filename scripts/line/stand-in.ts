@@ -2,10 +2,12 @@ import { createHash, randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { jwtVerify, SignJWT } from "jose";
+import { createMessaging } from "./messaging";
 
 /**
  * Answers in LINE's place, for tests and for trying the site without a LINE
- * account. As strict as LINE's documentation for LINE Login v2.1 describes it.
+ * account. As strict as LINE's documentation for LINE Login v2.1 and the
+ * Messaging API describes it.
  */
 export const STAND_IN_CHANNEL = { channelId: "stand-in", channelSecret: "stand-in-secret" };
 
@@ -43,6 +45,7 @@ export function idToken(
 
 export async function startLine(port: number) {
   const grants = new Map<string, Grant>();
+  const messaging = createMessaging(STAND_IN_CHANNEL);
 
   const routes: Record<string, (q: URLSearchParams, res: ServerResponse, url: URL) => unknown> = {
     "GET /oauth2/v2.1/authorize": (query, res, url) => {
@@ -124,9 +127,13 @@ export async function startLine(port: number) {
 
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
+    if (url.pathname.startsWith("/v2/bot/") || url.pathname === "/oauth2/v3/token") {
+      return void (await messaging.answer(req, res, url, await body(req)));
+    }
     const route = routes[`${req.method} ${url.pathname}`];
     if (!route) return json(res, 404, { error: "not_found" });
-    await route(req.method === "POST" ? new URLSearchParams(await body(req)) : url.searchParams, res, url);
+    const form = req.method === "POST" ? new URLSearchParams((await body(req)).toString()) : url.searchParams;
+    await route(form, res, url);
   });
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
@@ -134,14 +141,15 @@ export async function startLine(port: number) {
   });
   return {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    messaging,
     stop: () => new Promise<void>((resolve) => server.close(() => resolve())),
   };
 }
 
-async function body(req: IncomingMessage): Promise<string> {
+async function body(req: IncomingMessage): Promise<Buffer> {
   const chunks: Buffer[] = [];
   for await (const chunk of req) chunks.push(chunk as Buffer);
-  return Buffer.concat(chunks).toString();
+  return Buffer.concat(chunks);
 }
 
 function json(res: ServerResponse, status: number, value: unknown) {
