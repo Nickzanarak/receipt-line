@@ -144,7 +144,7 @@ describe("one message", () => {
   });
 
   test("from LINE is worked on once", async () => {
-    const event = { channel: "line", externalId: "event-1", payload: {} } as const;
+    const event = { channel: "line", externalId: "event-1" } as const;
     await db.insert(schema.inboundEvents).values(event);
     await expectRefused(
       db.insert(schema.inboundEvents).values(event),
@@ -163,8 +163,14 @@ describe("nothing points into another business", () => {
     );
   });
 
+  test("a file is stored under its own business", async () => {
+    for (const path of ["1.jpg", `${other.businessId}/1.jpg`, `${own.businessId}/`]) {
+      await expectRefused(addFile(own, path), RULE_BROKEN, "files_path_of_business");
+    }
+  });
+
   test("file", async () => {
-    const fileId = await addFile(other, "other/1.jpg");
+    const fileId = await addFile(other, `${other.businessId}/1.jpg`);
     await expectRefused(addTransaction(db, own, { fileId }), MISSING_REFERENCE, "transactions_file_fk");
     await addTransaction(db, other, { fileId });
   });

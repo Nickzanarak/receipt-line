@@ -298,7 +298,7 @@ describe("the database itself", () => {
     const rights = await query(
       db,
       sql`select grantee, table_name from information_schema.role_table_grants
-          where grantee in ('anon', 'authenticated') and table_schema in ('public', 'private')`,
+          where grantee in ('anon', 'authenticated', 'service_role') and table_schema in ('public', 'private')`,
     );
     await db.execute(sql`drop table made_later`);
     expect(rights).toEqual([]);

@@ -67,7 +67,7 @@ export async function addFullBusiness(db: TestDb, key: string): Promise<TestBusi
     .insert(schema.files)
     .values({
       businessId,
-      storagePath: `${key}/1.jpg`,
+      storagePath: `${businessId}/1.jpg`,
       sha256: "a".repeat(64),
       mediaType: "image/jpeg",
       sizeBytes: 1000,
@@ -85,7 +85,7 @@ export async function addFullBusiness(db: TestDb, key: string): Promise<TestBusi
     .values({ businessId, userId, transactionId, action: "edit", changes: {} });
   await db
     .insert(schema.inboundEvents)
-    .values({ channel, externalId: `${key}-event`, businessId, payload: {} });
+    .values({ channel, externalId: `${key}-event`, businessId, senderId: `${key}-user` });
   await db
     .insert(schema.invites)
     .values({ code: `${key}-code`, businessId, usedAt: new Date("2026-12-24T03:00:00Z") });

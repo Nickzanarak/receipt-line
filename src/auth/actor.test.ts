@@ -60,7 +60,7 @@ test.each([
     withScope(db, scope, async (tx) => {
       await tx.insert(schema.files).values({
         businessId: shop.businessId,
-        storagePath: `shop/${crypto.randomUUID()}.jpg`,
+        storagePath: `${shop.businessId}/${crypto.randomUUID()}.jpg`,
         sha256: crypto.randomUUID().replaceAll("-", "").repeat(2),
         mediaType: "image/jpeg",
         sizeBytes: 1000,

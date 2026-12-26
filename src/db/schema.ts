@@ -22,6 +22,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type { Doubt } from "@/bill/check-bill";
 import { RawBillSchema } from "@/bill/types";
+import type { Answer, Incoming } from "@/chat/types";
 import { satang } from "@/db/satang";
 
 // Rules that must never break are written here, not only in the code that
@@ -229,6 +230,8 @@ export const files = pgTable(
   (t) => [
     unique("files_reference").on(t.businessId, t.id),
     index("files_sha256_idx").on(t.businessId, t.sha256),
+    // The storage knows no customers, so the address of a file must tell whose it is.
+    check("files_path_of_business", sql`${t.storagePath} like ${t.businessId}::text || '/_%'`),
     only("files_mine", isMine(t.businessId)),
     notSuspended("files_not_suspended", t.businessId),
   ],
@@ -341,11 +344,15 @@ export const inboundEvents = pgTable(
     externalId: text().notNull(),
     /** Unknown until we have looked up who sent it. */
     businessId: businessId(),
-    /** Emptied after 30 days. */
-    payload: jsonb(),
+    /** The person's ID in the chat app. */
+    senderId: text(),
+    /** Emptied when the work is done, or 30 days after it failed. */
+    payload: jsonb().$type<Incoming>(),
+    /** Answers we could not send, for the next time this person writes. */
+    undelivered: jsonb().$type<Answer[]>(),
     status: eventStatus().notNull().default("pending"),
     attempts: smallint().notNull().default(0),
-    /** Someone is working on it until then. After that it is free again. */
+    /** Nobody else may take it until then: someone is working on it, or it has to wait. */
     lockedUntil: moment(),
     /** A code or an error name, never text from a bill. */
     lastError: text(),
@@ -358,8 +365,12 @@ export const inboundEvents = pgTable(
     index("inbound_events_pending_idx")
       .on(t.createdAt)
       .where(sql`${t.status} = 'pending'`),
+    index("inbound_events_undelivered_idx")
+      .on(t.channel, t.senderId)
+      .where(sql`${t.undelivered} is not null`),
+    only("inbound_events_queue", sql`current_setting('app.queue', true) = 'on'`),
   ],
-).enableRLS();
+);
 
 /** What each call to the AI cost. Stays, without a name, when a customer leaves. */
 export const aiUsage = pgTable(

@@ -6,13 +6,15 @@ export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 /**
- * Who is asking: a person who has logged in, a job of ours for one business, or
- * somebody of whom we only know so far who they are in a chat app.
+ * Who is asking: a person who has logged in, a job of ours for one business,
+ * somebody of whom we only know so far who they are in a chat app, or the queue
+ * of incoming messages, which sees no customer data at all.
  */
 export type Scope =
   | { userId: string }
   | { businessId: string }
-  | { identity: Pick<typeof schema.userIdentities.$inferSelect, "channel" | "externalId"> };
+  | { identity: Pick<typeof schema.userIdentities.$inferSelect, "channel" | "externalId"> }
+  | { queue: true };
 
 /**
  * The database said no, or did not answer. The original error repeats names,
@@ -49,6 +51,7 @@ export async function withScope<T>(db: Db, scope: Scope, run: (tx: Tx) => Promis
     "app.business_id": "businessId" in scope ? scope.businessId : "",
     "app.identity_channel": "identity" in scope ? scope.identity.channel : "",
     "app.identity_id": "identity" in scope ? scope.identity.externalId : "",
+    "app.queue": "queue" in scope ? "on" : "",
   };
   const work = db.transaction(async (tx) => {
     // All of this ends with the transaction. Supabase shares its connections
