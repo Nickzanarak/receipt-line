@@ -12,9 +12,9 @@
 
 ## 2. Supabase (ฐานข้อมูล)
 1. สมัครที่ https://supabase.com ด้วยปุ่ม GitHub
-2. กด **New project** ตั้งชื่อ `receipt-line-test`
+2. ถ้ายังไม่มี organization ให้สร้างก่อน ชื่อ `receipt-line` แบบ **Free** แล้วกด **New project** ตั้งชื่อ `receipt-line-test`
 3. รหัสผ่านฐานข้อมูล: กดปุ่มให้ระบบสร้างให้ แล้วคัดลอกเก็บไว้ในที่ปลอดภัย (ถ้าตั้งเอง ใช้เฉพาะตัวอักษรอังกฤษกับตัวเลข)
-4. Region: เลือกแบบเจาะจง **Southeast Asia (Singapore)** ข้อนี้เปลี่ยนทีหลังไม่ได้
+4. Region: ข้อนี้เปลี่ยนทีหลังไม่ได้ ระบบทดสอบของเราอยู่ที่ **Seoul (ap-northeast-2)** ถ้าสร้างใหม่แล้วได้ที่อื่น ต้องแก้ `regions` ใน `vercel.json` ให้ตรงกัน (โซล `icn1`, สิงคโปร์ `sin1`)
 5. เมื่อสร้างเสร็จ เปิด Integrations > Data API แล้วปิด **Enable Data API**
 6. กด **Connect** ด้านบน เลือก **Session pooler** คัดลอกที่อยู่
 7. เปิดไฟล์ `.env.online` ในโฟลเดอร์โปรเจกต์ วางหลัง `DATABASE_ADMIN_URL=` แทน `[YOUR-PASSWORD]` ด้วยรหัสผ่าน แล้วบันทึก
