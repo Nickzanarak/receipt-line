@@ -12,10 +12,13 @@ const say = (text: string): Answer => ({ kind: "text", text });
 /** What the person got to see, and how it was sent. */
 let sent: { answers: Answer[]; free: boolean; key: string }[] = [];
 let next: (Delivery | Error)[] = [];
+/** The key of every attempt, also of those that failed. */
+let keys: string[] = [];
 const channel: ChatChannel = {
   busy: async () => {},
   download: async () => "gone",
   deliver: async ({ replyToken }, answers, key) => {
+    keys.push(key);
     const result = next.shift() ?? {
       sent: answers.map((answer, i) => ({
         messageId: `${key}-${i}`,
@@ -58,6 +61,7 @@ afterEach(async () => {
   await db.delete(inboundEvents);
   sent = [];
   next = [];
+  keys = [];
 });
 
 test("ten messages at once are each answered once, also with two workers", async () => {
@@ -103,6 +107,17 @@ describe("when something is out of order", () => {
     expect(sent.map(({ free }) => free)).toEqual([true, false]);
     expect(sent[0].key).not.toBe(sent[1].key);
     expect(await rows()).toMatchObject([{ status: "done", attempts: 3, payload: null }]);
+  });
+
+  test("sends an answer again under the same key, so that LINE shows it once", async () => {
+    await arrive();
+    await arrive();
+    next = [new Error("no answer"), new Error("no answer")];
+    await run(answering(say("ได้")));
+    await timePasses();
+    await run(answering(say("ได้")));
+    expect(keys).toHaveLength(4);
+    expect(new Set(keys).size).toBe(2);
   });
 
   test("waits longer the second time", async () => {
