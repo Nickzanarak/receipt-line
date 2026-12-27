@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { closeAccount, keepAccount } from "@/accounts/close-account";
@@ -6,6 +7,7 @@ import * as schema from "@/db/schema";
 import { rowsOf, withScope } from "@/db/scope";
 import { housekeeping } from "@/entries/purge";
 import { saveTyped } from "@/entries/save-typed";
+import { makePhoto } from "../../tests/helpers/chat";
 import { addFullBusiness, addTransaction, createTestDb, type TestBusiness } from "../../tests/helpers/db";
 import { memoryFiles } from "../../tests/helpers/files";
 
@@ -104,9 +106,12 @@ test("afterwards nothing of it is left anywhere, and the other shop has everythi
 
 test("while it waits, the trash is emptied and an unfinished upload is left alone", async () => {
   await addTransaction(db, shop, { deletedAt: new Date(Date.now() - 31 * DAY) });
+  const photo = await makePhoto();
+  const storagePath = `${shop.businessId}/web/${crypto.randomUUID()}.png`;
+  files.stored.set(storagePath, photo);
   await db.insert(schema.files).values({
-    businessId: shop.businessId, storagePath: `${shop.businessId}/web/${crypto.randomUUID()}.png`, sha256: "b".repeat(64),
-    mediaType: "image/png", sizeBytes: 1, createdAt: new Date(Date.now() - DAY),
+    businessId: shop.businessId, storagePath, sha256: createHash("sha256").update(photo).digest("hex"),
+    mediaType: "image/png", sizeBytes: photo.length, createdAt: new Date(Date.now() - DAY),
   });
   await close("ร้าน มาลี");
   expect(await housekeeping({ db, files })).toEqual({ purged: 1, adopted: 0, closed: 0, problems: 0 });
