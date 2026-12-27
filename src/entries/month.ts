@@ -19,11 +19,11 @@ export interface MonthTotals {
 
 const { paid, total, status, direction } = transactions;
 /** An invoice nobody has paid, or a bill without an amount, is in no sum. */
-const counts = sql`${paid} and ${total} is not null`;
+export const isCounted = sql`${paid} and ${total} is not null`;
 
 /** The database adds exact decimals. In satang they are whole numbers. */
 export const sumOf = (which: Direction) =>
-  sql`coalesce(sum(${total}) filter (where ${counts} and ${direction} = ${which}), 0) * 100`.mapWith(Number);
+  sql`coalesce(sum(${total}) filter (where ${isCounted} and ${direction} = ${which}), 0) * 100`.mapWith(Number);
 
 /** Whether the date on the bill is in this month, "2026-12". */
 export const inMonth = (month: string) =>
@@ -38,7 +38,7 @@ export async function monthTotals(tx: Tx, businessId: string, month: string): Pr
     .select({
       income: sumOf("income"),
       expense: sumOf("expense"),
-      count: countOf(counts),
+      count: countOf(isCounted),
       toCheck: countOf(sql`${status} <> 'saved'`),
       unpaid: countOf(sql`not ${paid}`),
     })

@@ -58,6 +58,8 @@ async function main() {
     const pages: { name: string; path: string; userId?: string }[] = [
       { name: "login", path: "/login" },
       { name: "home", path: "/app", userId: shop.userId },
+      { name: "home-older", path: "/app?month=2026-05", userId: shop.userId },
+      { name: "home-new", path: "/app", userId: empty.userId },
       { name: "entries", path: "/app/entries", userId: shop.userId },
       { name: "search", path: "/app/entries?month=all&q=ผัก&in=expense", userId: shop.userId },
       { name: "to-check", path: "/app/entries?month=all&status=check", userId: shop.userId },
@@ -88,7 +90,7 @@ async function main() {
         }
         await page.goto(SITE + path, { waitUntil: "networkidle" });
         problems.push(...(await problemsOf(page)).map((problem) => `${name} (${size}): ${problem}`));
-        await page.screenshot({ path: `${PICTURES}/${name}-${size}.png`, fullPage: /^(entry-|add)/.test(name) });
+        await page.screenshot({ path: `${PICTURES}/${name}-${size}.png`, fullPage: /^(entry-|add|home)/.test(name) });
       }
       if (size === "phone") {
         problems.push(...(await walkThroughList(page, shop.userId)));
@@ -141,6 +143,18 @@ async function walkThroughList(page: Page, userId: string): Promise<string[]> {
   };
   const { name, value } = await sessionCookie({ userId });
   await page.context().addCookies([{ name, value, url: SITE, httpOnly: true }]);
+  // Both pages must say the same.
+  const amount = async (label: string) =>
+    (await page.locator("main dl > div", { has: page.getByText(label, { exact: true }) }).locator("dd").innerText()).trim();
+  const sums = async (path: string) => {
+    await page.goto(SITE + path, { waitUntil: "networkidle" });
+    return [await amount("เงินเข้า"), await amount("เงินออก")].join(" / ");
+  };
+  const [overview, list] = [await sums("/app"), await sums("/app/entries")];
+  if (overview !== list || !/[1-9]/.test(list)) problems.push(`the overview says ${overview} and the list ${list}`);
+  await page.goto(`${SITE}/app`, { waitUntil: "networkidle" });
+  await page.locator("section", { hasText: "จ่ายไปกับอะไร" }).getByRole("link", { name: /ค่าเช่า/ }).click();
+  await expectAddress("a category of the overview", /entries\?month=[\d-]+&in=expense&cat=/);
   await page.goto(`${SITE}/app/entries?month=all`, { waitUntil: "networkidle" });
   await page.getByRole("link", { name: "แสดงเพิ่ม" }).click();
   await expectAddress("show more", /n=100/);

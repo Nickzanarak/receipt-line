@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { z } from "zod";
 import { connection } from "next/server";
-import { type ReactNode, Suspense } from "react";
+import { Suspense } from "react";
 import { FilterForm } from "@/app/app/entries/filter-form";
 import { filterLink, MOST, readFilter, STEP } from "@/app/app/entries/filters";
 import { restoreFromList } from "@/app/app/entries/[id]/actions";
 import { EntryRow } from "@/app/app/entries/entry-row";
 import { requireActor } from "@/auth/current";
-import { LeftIcon, RightIcon, SearchIcon } from "@/components/icons";
+import { SearchIcon } from "@/components/icons";
+import { MonthSteps } from "@/components/month-steps";
 import { Notice } from "@/components/notice";
 import { getDb } from "@/db/client";
 import { withScope } from "@/db/scope";
@@ -23,7 +24,6 @@ import {
 import { monthTotals } from "@/entries/month";
 import { formatBaht } from "@/lib/money";
 import {
-  addMonths,
   formatThaiDate,
   formatThaiDay,
   formatThaiMonth,
@@ -83,7 +83,7 @@ async function Entries({ searchParams }: Pick<PageProps<"/app/entries">, "search
     <>
       <div className="flex items-center justify-between gap-4 lg:justify-start">
         <h1 className="text-2xl font-bold">รายการ</h1>
-        {month !== "all" && <MonthSteps filter={filter} month={month} />}
+        {month !== "all" && <MonthSteps month={month} linkTo={(other) => filterLink(filter, { month: other })} />}
       </div>
       {added && !added.deleted && (
         <p role="status" className="mt-2 flex items-center justify-between gap-3 rounded-card rounded-bl-md bg-card px-4 py-1">
@@ -146,25 +146,6 @@ async function Entries({ searchParams }: Pick<PageProps<"/app/entries">, "search
         </>
       )}
     </>
-  );
-}
-
-function MonthSteps({ filter, month }: { filter: ListFilter; month: string }) {
-  const step = (by: number, label: string, icon: ReactNode) => (
-    <Link
-      href={filterLink(filter, { month: addMonths(month, by) })}
-      aria-label={label}
-      className="grid size-11 place-items-center"
-    >
-      {icon}
-    </Link>
-  );
-  return (
-    <div className="flex items-center">
-      {step(-1, "เดือนก่อนหน้า", <LeftIcon className="size-5" />)}
-      <p className="min-w-32 text-center">{formatThaiMonthInFull(month)}</p>
-      {step(1, "เดือนถัดไป", <RightIcon className="size-5" />)}
-    </div>
   );
 }
 

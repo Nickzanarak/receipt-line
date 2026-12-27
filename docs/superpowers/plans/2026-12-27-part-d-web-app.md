@@ -187,8 +187,8 @@ POST /api/uploads/<id>   → { entry, duplicateOf } | { problem: string }
 - Shares of a category are of its own side (income or expense), and the bars carry their amounts as text.
 - Before the first entry: how to send a bill in LINE, and the button to add one here.
 
-- [ ] **Step 1: Failing tests:** the categories of a month add up to `monthTotals` to the satang, for a month with unpaid, incomplete, deleted and refunded entries; an entry of 31 December 23:59 and one of 1 January Thai time land in their own month.
-- [ ] **Step 2–4** as in Task 2. `web:check` compares the numbers on the overview with those above the list. Commit `feat: show where the money went`.
+- [x] **Step 1: Failing tests:** the categories of a month add up to `monthTotals` to the satang, for a month with unpaid, incomplete, deleted and refunded entries; an entry of 31 December 23:59 and one of 1 January Thai time land in their own month.
+- [x] **Step 2–4** as in Task 2. `web:check` compares the numbers on the overview with those above the list. Commit `feat: show where the money went`.
 
 ### Task 6: Categories, trash and deleting for good (D6)
 

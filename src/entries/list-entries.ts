@@ -58,11 +58,20 @@ export async function listEntries(
   const found = await rows(tx, where)
     .orderBy(desc(transactions.docDate), desc(transactions.createdAt), desc(transactions.id))
     .limit(most);
-  const entries = found.map((row) => ({
-    ...toView(row),
-    picture: row.mediaType?.startsWith("image/") ?? false,
-  }));
-  return { entries, ...sums };
+  return { entries: found.map(toListed), ...sums };
+}
+
+const toListed = (row: Parameters<typeof toView>[0] & { mediaType: string | null }): ListedEntry => ({
+  ...toView(row),
+  picture: row.mediaType?.startsWith("image/") ?? false,
+});
+
+/** Those added last, whatever the dates on their bills. */
+export async function newestEntries(tx: Tx, businessId: string, most: number): Promise<ListedEntry[]> {
+  const found = await rows(tx, kept(businessId))
+    .orderBy(desc(transactions.createdAt), desc(transactions.id))
+    .limit(most);
+  return found.map(toListed);
 }
 
 const OF_STATUS: Record<StatusFilter, SQL> = {
