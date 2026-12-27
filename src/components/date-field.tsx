@@ -16,23 +16,27 @@ export function DateField({
   label,
   check,
   problem,
+  prefix = "",
   values,
   thisYear,
 }: {
   label: string;
   check?: string;
   problem?: string;
+  /** Sets two dates in one form apart: "from" makes "fromDay" and so on. */
+  prefix?: string;
   /** Has "day", "month" and "year", in the Common Era. */
   values: Record<string, string>;
   thisYear: number;
 }) {
   const years = Array.from({ length: YEARS_BACK + 2 }, (_, i) => thisYear + 1 - i);
-  const chosen = Number(values.year);
+  const nameOf = (part: string) => (prefix ? prefix + part[0].toUpperCase() + part.slice(1) : part);
+  const chosen = Number(values[nameOf("year")]);
   if (chosen && !years.includes(chosen)) years.push(chosen);
   const select = (name: string, title: string, options: { value: number; name: string | number }[]) => (
     <select
-      name={name}
-      defaultValue={values[name]}
+      name={nameOf(name)}
+      defaultValue={values[nameOf(name)]}
       aria-label={title}
       aria-invalid={problem ? true : undefined}
       className={BOX}

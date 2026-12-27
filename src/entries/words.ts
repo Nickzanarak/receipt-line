@@ -21,6 +21,18 @@ const FIELDS: Record<Doubt["field"], string> = {
   currency: "สกุลเงิน",
 };
 
+/** What a document is called. */
+export const KIND_NAMES: Record<NonNullable<EntryView["kind"]>, string> = {
+  receipt: "ใบเสร็จ",
+  tax_invoice: "ใบกำกับภาษี",
+  short_tax_invoice: "ใบกำกับภาษีอย่างย่อ",
+  transfer_slip: "สลิปโอนเงิน",
+  cash_bill: "บิลเงินสด",
+  invoice: "ใบแจ้งหนี้",
+  credit_note: "ใบลดหนี้",
+  other: "เอกสารอื่น",
+};
+
 const REASONS: Record<Doubt["why"], string> = {
   unclear: "อ่านไม่ชัด",
   missing: "ไม่พบบนบิล",

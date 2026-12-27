@@ -1,7 +1,8 @@
-import { and, asc, eq, isNull, not, sql } from "drizzle-orm";
+import { and, asc, eq, gte, isNull, lte, not, sql } from "drizzle-orm";
 import type { Actor } from "@/auth/actor";
 import { categories, files, transactions } from "@/db/schema";
 import type { Tx } from "@/db/scope";
+import type { IsoDate } from "@/lib/thai-date";
 
 export type EntryRow = typeof transactions.$inferSelect;
 export type EntryValues = typeof transactions.$inferInsert;
@@ -68,9 +69,8 @@ export type FullEntry = EntryView &
     | "deletedAt"
   > & { file: { id: string; mediaType: string } | null };
 
-/** Null when it does not exist, was deleted for good, or is not theirs. */
-export async function getFullEntry(tx: Tx, id: string): Promise<FullEntry | null> {
-  const [row] = await tx
+const fullViews = (tx: Tx) =>
+  tx
     .select({
       entry: transactions,
       category: categories.name,
@@ -78,14 +78,50 @@ export async function getFullEntry(tx: Tx, id: string): Promise<FullEntry | null
     })
     .from(transactions)
     .innerJoin(categories, eq(categories.id, transactions.categoryId))
-    .leftJoin(files, eq(files.id, transactions.fileId))
-    .where(thisOne(id));
-  if (!row) return null;
+    .leftJoin(files, eq(files.id, transactions.fileId));
+
+function toFull(row: Parameters<typeof toView>[0] & Pick<FullEntry, "file">): FullEntry {
   const { vendorTaxId, branch, subtotal, discount, wht, hasTaxInvoice } = row.entry;
   const { createdAt, updatedAt, deletedAt } = row.entry;
   const more = { vendorTaxId, branch, subtotal, discount, wht, hasTaxInvoice, createdAt, updatedAt, deletedAt };
   return { ...toView(row), ...more, file: row.file };
 }
+
+/** Null when it does not exist, was deleted for good, or is not theirs. */
+export async function getFullEntry(tx: Tx, id: string): Promise<FullEntry | null> {
+  const [row] = await fullViews(tx).where(thisOne(id));
+  return row ? toFull(row) : null;
+}
+
+/** Both days are included. */
+export interface DateRange {
+  from: IsoDate;
+  to: IsoDate;
+}
+const between = (businessId: string, { from, to }: DateRange) =>
+  and(
+    eq(transactions.businessId, businessId),
+    isNull(transactions.deletedAt),
+    gte(transactions.docDate, from),
+    lte(transactions.docDate, to),
+  );
+
+/** By the dates on the bills, the oldest first, without the trash. */
+export async function entriesBetween(
+  tx: Tx,
+  businessId: string,
+  range: DateRange,
+  most: number,
+): Promise<FullEntry[]> {
+  const rows = await fullViews(tx)
+    .where(between(businessId, range))
+    .orderBy(asc(transactions.docDate), asc(transactions.createdAt), asc(transactions.id))
+    .limit(most);
+  return rows.map(toFull);
+}
+
+export const countBetween = (tx: Tx, businessId: string, range: DateRange): Promise<number> =>
+  tx.$count(transactions, between(businessId, range));
 
 /** Where the file of an entry is stored. Null when it has none, or is not theirs. */
 export async function fileOf(tx: Tx, entryId: string): Promise<{ path: string; mediaType: string } | null> {

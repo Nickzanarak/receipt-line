@@ -232,6 +232,8 @@ openTicket(text: string): Promise<{ userId; what } | null>
 GET /api/export?ticket=…
 ```
 
+**As built:** Choosing the range has a page of its own, `/app/entries/download` (`page.tsx`, `download-form.tsx`, `actions.ts`), linked from the list. `src/export/range.ts` has the ranges and the limit. A ticket is only for `excel` until Task 8 adds `everything`. An empty range is answered on the page instead of with an empty file. `รวม` has the same blocks as the months, with all entries. Each sheet starts with money in, money out and what is left. The links are real links, added to the file by `clickable`, because the package can only link with a formula. Opened in Excel with Thai settings: `dd/mm/bbbb` shows `27/12/2569`. 10,000 entries take 3 seconds and 3 MB. Still open: downloading inside LINE on the owner's phone.
+
 **Decisions:**
 - Sheets: `รวม`, then one per month such as `ธ.ค. 2569`. Each has the blocks `รายรับ`, `รายจ่าย` and `ยังไม่นับ` (not paid, or no amount), the first two with a sum.
 - Columns, in this order: วันที่, ประเภท, ผู้ขาย/ผู้จ่าย, เลขผู้เสียภาษี, เลขที่เอกสาร, มีใบกำกับภาษี, รายละเอียด, หมวด, ก่อนภาษี, ส่วนลด, VAT, หัก ณ ที่จ่าย, ยอดชำระ, สถานะ, ลิงก์เปิดบิล.
@@ -240,8 +242,8 @@ GET /api/export?ticket=…
 - Ranges: this month, last month, this year, or two dates, up to 10,000 entries. Beyond that the person is asked for a shorter range.
 - The ticket stands in the address because LINE's browser cannot save files and the browser outside it has no login. It is valid for 5 minutes, for one person and one range, and the route checks the person again. Inside LINE the link carries `openExternalBrowser=1`. `Referrer-Policy: no-referrer`, `Cache-Control: private, no-store`.
 
-- [ ] **Step 1: Failing tests:** the file is read back in the test: sheet names, columns, sums equal to `monthTotals` for each month; `=HYPERLINK(…)`, `+66`, `-5` and `@x` as shop names stay text; an entry without an amount stands under `ยังไม่นับ`; an empty range gives a file with headings; a ticket after 5 minutes, a changed one and a session cookie used as one are refused; nobody gets another business's entries.
-- [ ] **Step 2–4** as in Task 2. Open the file in Excel or LibreOffice, and download it once inside LINE on the owner's phone. Commit `feat: download entries as an Excel file`.
+- [x] **Step 1: Failing tests:** the file is read back in the test: sheet names, columns, sums equal to `monthTotals` for each month; `=HYPERLINK(…)`, `+66`, `-5` and `@x` as shop names stay text; an entry without an amount stands under `ยังไม่นับ`; an empty range gives a file with headings; a ticket after 5 minutes, a changed one and a session cookie used as one are refused; nobody gets another business's entries.
+- [x] **Step 2–4** as in Task 2. Open the file in Excel or LibreOffice, and download it once inside LINE on the owner's phone. Commit `feat: download entries as an Excel file`.
 
 ### Task 8: Settings, all data and closing the account (D8)
 

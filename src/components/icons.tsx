@@ -25,6 +25,7 @@ export const SettingsIcon = icon(
 );
 export const PencilIcon = icon(<path d="M4 20l1-4L16 5l3 3L8 19z" />);
 export const BillIcon = icon(<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6" />);
+export const DownloadIcon = icon(<path d="M12 4v11M7 10l5 5 5-5M5 20h14" />);
 export const LeftIcon = icon(<path d="M15 5l-7 7 7 7" />);
 export const RightIcon = icon(<path d="M9 5l7 7-7 7" />);
 export const SearchIcon = icon(

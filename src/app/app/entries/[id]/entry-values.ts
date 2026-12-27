@@ -4,7 +4,7 @@ import type { FullEntry } from "@/entries/entry";
 import type { Typed } from "@/entries/save-typed";
 import { formatBaht, parseTypedBaht, type Satang } from "@/lib/money";
 import { isValidThaiTaxId, normalizeTaxId } from "@/lib/tax-id";
-import type { IsoDate } from "@/lib/thai-date";
+import { calendarDate, type IsoDate } from "@/lib/thai-date";
 
 /** What stands in each field of the form, by its name. */
 export type Values = Record<string, string>;
@@ -85,11 +85,8 @@ const total = ([typed]: string[]): Read => {
 };
 const date = (parts: string[]): Read => {
   const [year, month, day] = parts.map(Number);
-  const isInRange = year >= 1900 && year <= 2100 && month >= 1 && month <= 12;
-  const read = isInRange ? new Date(Date.UTC(year, month - 1, day)) : null;
-  // 30 February becomes 2 March.
-  if (read?.getUTCDate() !== day) return wrong("ไม่มีวันที่นี้ในปฏิทิน");
-  return ok(read.toISOString().slice(0, 10) satisfies IsoDate);
+  const read = calendarDate(year, month, day);
+  return read ? ok(read) : wrong("ไม่มีวันที่นี้ในปฏิทิน");
 };
 const taxId = ([typed]: string[]): Read => {
   if (!typed.trim()) return ok(null);

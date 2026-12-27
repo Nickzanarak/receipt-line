@@ -74,6 +74,8 @@ async function main() {
       { name: "entry-deleted", path: `/app/entries/${one.deleted}`, userId: shop.userId },
       { name: "entry-of-nobody", path: `/app/entries/${crypto.randomUUID()}`, userId: shop.userId },
       { name: "add", path: "/app/entries/new", userId: shop.userId },
+      { name: "download", path: "/app/entries/download", userId: shop.userId },
+      { name: "download-older", path: "/app/entries/download?month=2026-05", userId: shop.userId },
       { name: "settings", path: "/app/settings", userId: shop.userId },
       { name: "categories", path: "/app/settings/categories", userId: shop.userId },
       { name: "trash", path: "/app/trash", userId: shop.userId },
@@ -95,13 +97,14 @@ async function main() {
         }
         await page.goto(SITE + path, { waitUntil: "networkidle" });
         problems.push(...(await problemsOf(page)).map((problem) => `${name} (${size}): ${problem}`));
-        await page.screenshot({ path: `${PICTURES}/${name}-${size}.png`, fullPage: /^(entry-|add|home|categories)/.test(name) });
+        await page.screenshot({ path: `${PICTURES}/${name}-${size}.png`, fullPage: /^(entry-|add|home|categories|download)/.test(name) });
       }
       if (size === "phone") {
         problems.push(...(await walkThroughList(page, shop.userId)));
         problems.push(...(await correctEntry(page, shop.userId, one.tax)));
         problems.push(...(await addEntries(page, shop.userId, bill)));
         problems.push(...(await changeCategories(page)));
+        problems.push(...(await downloadExcel(page)));
       }
       await page.close();
     };
@@ -128,7 +131,8 @@ const problemsOf = (page: Page) =>
     const found: string[] = [];
     const { scrollWidth, clientWidth } = document.documentElement;
     if (scrollWidth > clientWidth) found.push(`scrolls sideways (${scrollWidth} > ${clientWidth})`);
-    if (document.querySelectorAll("h1").length !== 1) found.push("does not have exactly one <h1>");
+    // The page before this one stays in the document, hidden.
+    if ([...document.querySelectorAll("h1")].filter((title) => title.checkVisibility()).length !== 1) found.push("does not have exactly one <h1>");
     for (const element of document.querySelectorAll("main a, main button, main select, main input:not([type=radio], [type=file]), main label:has([type=radio], [type=file]), nav a")) {
       const { width, height } = element.getBoundingClientRect();
       const isInText = element.matches("p a, label a");
@@ -278,6 +282,30 @@ async function changeCategories(page: Page): Promise<string[]> {
   await page.goto(`${SITE}/app/trash`, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: /กู้คืน/ }).first().click();
   await see("ไม่มีรายการในถังขยะ");
+  return problems;
+}
+
+/** Asks for a month without entries, then downloads this year, and once more from the link below. */
+async function downloadExcel(page: Page): Promise<string[]> {
+  const problems: string[] = [];
+  await page.goto(`${SITE}/app/entries`, { waitUntil: "networkidle" });
+  await page.getByRole("link", { name: "โหลดเป็น Excel" }).click();
+  await page.waitForURL(/entries\/download\?month=/);
+  const send = page.getByRole("button", { name: "โหลดเป็น Excel" });
+  await page.getByRole("radio", { name: /เลือกวันเอง/ }).check();
+  await page.getByLabel("ปี พ.ศ.").first().selectOption({ label: "2560" });
+  await page.getByLabel("ปี พ.ศ.").last().selectOption({ label: "2560" });
+  await send.click();
+  await page.getByText("ช่วงที่เลือกไม่มีรายการ").waitFor({ timeout: 8000 }).catch(() => problems.push("download: no word about an empty range"));
+  if ((await page.getByLabel("ปี พ.ศ.").first().inputValue()) !== "2017") problems.push("download: the chosen year is gone");
+  await page.getByRole("radio", { name: /ปีนี้/ }).check();
+  for (const press of [() => send.click(), () => page.getByRole("link", { name: "แตะที่นี่เพื่อโหลดอีกครั้ง" }).click()]) {
+    const [file] = await Promise.all([page.waitForEvent("download", { timeout: 15_000 }), press()]);
+    if (!/^รายรับรายจ่าย .*\.xlsx$/.test(file.suggestedFilename())) problems.push(`download: the file is called ${file.suggestedFilename()}`);
+    await file.saveAs(`${PICTURES}/download.xlsx`);
+  }
+  problems.push(...(await problemsOf(page)).map((problem) => `download: ${problem}`));
+  await page.screenshot({ path: `${PICTURES}/download-ready-phone.png`, fullPage: true });
   return problems;
 }
 

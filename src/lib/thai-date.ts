@@ -76,11 +76,15 @@ function monthNumber(name: string): number {
 function toIsoDate(yearText: string, month: number, day: number, today: IsoDate): IsoDate | null {
   const year =
     yearText.length === 2 ? expandYear(Number(yearText), month, day, today) : Number(yearText);
-  const commonYear = year > 2400 ? year - BUDDHIST_ERA_OFFSET : year;
-  if (commonYear < 1900 || commonYear > 2100) return null;
+  return calendarDate(year > 2400 ? year - BUDDHIST_ERA_OFFSET : year, month, day);
+}
+
+/** Null when there is no such day. The year is in the Common Era. */
+export function calendarDate(year: number, month: number, day: number): IsoDate | null {
+  if (!(year >= 1900 && year <= 2100)) return null;
 
   // Date rolls impossible days over (31 Feb becomes 3 Mar), so compare back.
-  const date = new Date(Date.UTC(commonYear, month - 1, day));
+  const date = new Date(Date.UTC(year, month - 1, day));
   if (date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
   return date.toISOString().slice(0, 10);
 }

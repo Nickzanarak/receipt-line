@@ -21,6 +21,9 @@ const { paid, total, status, direction } = transactions;
 /** An invoice nobody has paid, or a bill without an amount, is in no sum. */
 export const isCounted = sql`${paid} and ${total} is not null`;
 
+/** The same for an entry that has been read. */
+export const counts = (entry: { paid: boolean; total: Satang | null }) => entry.paid && entry.total !== null;
+
 /** The database adds exact decimals. In satang they are whole numbers. */
 export const sumOf = (which: Direction) =>
   sql`coalesce(sum(${total}) filter (where ${isCounted} and ${direction} = ${which}), 0) * 100`.mapWith(Number);

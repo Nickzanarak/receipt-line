@@ -7,7 +7,7 @@ import { filterLink, MOST, readFilter, STEP } from "@/app/app/entries/filters";
 import { restoreFromList } from "@/app/app/entries/[id]/actions";
 import { EntryRow } from "@/app/app/entries/entry-row";
 import { requireActor } from "@/auth/current";
-import { SearchIcon } from "@/components/icons";
+import { DownloadIcon, SearchIcon } from "@/components/icons";
 import { MonthSteps } from "@/components/month-steps";
 import { Notice } from "@/components/notice";
 import { getDb } from "@/db/client";
@@ -21,7 +21,7 @@ import {
   monthsWithEntries,
   newElsewhere,
 } from "@/entries/list-entries";
-import { monthTotals } from "@/entries/month";
+import { counts, monthTotals } from "@/entries/month";
 import { formatBaht } from "@/lib/money";
 import {
   formatThaiDate,
@@ -141,6 +141,13 @@ async function Entries({ searchParams }: Pick<PageProps<"/app/entries">, "search
             <Sum label="เงินเข้า" value={formatBaht(found.income)} />
             <Sum label="เงินออก" value={formatBaht(found.expense)} />
           </dl>
+          <Link
+            href={`/app/entries/download?month=${month}`}
+            className="mx-1.5 inline-flex min-h-11 items-center gap-1.5 font-semibold text-brand underline"
+          >
+            <DownloadIcon className="size-5" />
+            โหลดเป็น Excel
+          </Link>
           <Days {...found} withYear={month === "all"} back={back} />
           <More filter={filter} count={found.count} />
         </>
@@ -290,7 +297,7 @@ function Days({ entries, count, withYear, back }: DaysProps) {
 }
 
 function sumOfDay(entries: ListedEntry[]): string | null {
-  const counted = entries.filter((entry) => entry.paid && entry.total !== null);
+  const counted = entries.filter(counts);
   if (counted.length === 0) return null;
   const sum = counted.reduce((all, { total, direction }) => all + (direction === "income" ? 1 : -1) * total!, 0);
   return `${sum > 0 ? "+" : ""}${formatBaht(sum).replace("-", "−")}`;
