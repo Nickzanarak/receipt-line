@@ -64,9 +64,9 @@
 
 Needs the owner's LINE Official Account, so it runs as soon as that exists. Tasks 2–8 do not wait: without a match the bot asks the customer to reply to the card, and the card's buttons work either way.
 
-- [ ] **Step 1: The owner** creates the Official Account (test), enables the Messaging API under **the same provider** as LINE Login (cannot be changed later), and enters the settings (guide: `docs/setup-line-bot.md`).
-- [ ] **Step 2: Send a bill, reply to its card** with `ยอด 100`. Expected: the entry changes. If the bot answers that it does not know the card, the IDs differ: log only whether `quotedMessageId` is in `channel_messages`, and change editing to the buttons and the web page (spec section 13).
-- [ ] **Step 3: Write the result** into this plan and the spec.
+- [x] **Step 1: The owner** creates the Official Account (test), enables the Messaging API under **the same provider** as LINE Login (cannot be changed later), and enters the settings (guide: `docs/setup-line-bot.md`).
+- [x] **Step 2: Send a bill, reply to its card** with `ยอด 100`. Expected: the entry changes. If the bot answers that it does not know the card, the IDs differ: log only whether `quotedMessageId` is in `channel_messages`, and change editing to the buttons and the web page (spec section 13).
+- [x] **Step 3: Write the result** into this plan and the spec.
 
 ### Task 2: Receive messages (C2)
 
