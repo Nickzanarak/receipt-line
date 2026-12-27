@@ -1,7 +1,9 @@
 import { and, eq, gte, isNull, lt, sql } from "drizzle-orm";
+import type { Direction } from "@/bill/check-bill";
 import { transactions } from "@/db/schema";
 import type { Tx } from "@/db/scope";
 import type { Satang } from "@/lib/money";
+import { addMonths } from "@/lib/thai-date";
 
 export interface MonthTotals {
   income: Satang;
@@ -15,23 +17,27 @@ export interface MonthTotals {
   unpaid: number;
 }
 
+const { paid, total, status, direction } = transactions;
+/** An invoice nobody has paid, or a bill without an amount, is in no sum. */
+const counts = sql`${paid} and ${total} is not null`;
+
+/** The database adds exact decimals. In satang they are whole numbers. */
+export const sumOf = (which: Direction) =>
+  sql`coalesce(sum(${total}) filter (where ${counts} and ${direction} = ${which}), 0) * 100`.mapWith(Number);
+
+/** Whether the date on the bill is in this month, "2026-12". */
+export const inMonth = (month: string) =>
+  and(gte(transactions.docDate, `${month}-01`), lt(transactions.docDate, `${addMonths(month, 1)}-01`));
+
 /** Adds up a month, "2026-12", by the dates on the bills. Leaves out the trash. */
 export async function monthTotals(tx: Tx, businessId: string, month: string): Promise<MonthTotals> {
-  const start = `${month}-01`;
-  const [year, number] = month.split("-").map(Number);
-  const end = new Date(Date.UTC(year, number, 1)).toISOString().slice(0, 10);
-  const { paid, total, status, direction } = transactions;
-  const counts = sql`${paid} and ${total} is not null`;
-  // The database adds exact decimals. In satang they are whole numbers.
-  const sum = (which: "income" | "expense") =>
-    sql`coalesce(sum(${total}) filter (where ${counts} and ${direction} = ${which}), 0) * 100`.mapWith(Number);
   const countOf = (condition: ReturnType<typeof sql>) =>
     sql`count(*) filter (where ${condition})`.mapWith(Number);
 
   const [row] = await tx
     .select({
-      income: sum("income"),
-      expense: sum("expense"),
+      income: sumOf("income"),
+      expense: sumOf("expense"),
       count: countOf(counts),
       toCheck: countOf(sql`${status} <> 'saved'`),
       unpaid: countOf(sql`not ${paid}`),
@@ -41,8 +47,7 @@ export async function monthTotals(tx: Tx, businessId: string, month: string): Pr
       and(
         eq(transactions.businessId, businessId),
         isNull(transactions.deletedAt),
-        gte(transactions.docDate, start),
-        lt(transactions.docDate, end),
+        inMonth(month),
       ),
     );
   return { ...row, net: row.income - row.expense };

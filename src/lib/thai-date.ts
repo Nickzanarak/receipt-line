@@ -104,3 +104,23 @@ export function formatThaiMonth(yearAndMonth: string): string {
   const [year, month] = yearAndMonth.split("-").map(Number);
   return `${SHORT_MONTHS[month - 1]} ${year + BUDDHIST_ERA_OFFSET}`;
 }
+
+/** "2026-12" as "ธันวาคม 2569". */
+export function formatThaiMonthInFull(yearAndMonth: string): string {
+  const [year, month] = yearAndMonth.split("-").map(Number);
+  return `${MONTHS[month - 1][1]} ${year + BUDDHIST_ERA_OFFSET}`;
+}
+
+const WEEKDAYS = ["อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์"];
+
+/** "อาทิตย์ 27 ธ.ค.", with the year where the page does not name it. */
+export function formatThaiDay(date: IsoDate, { year = false } = {}): string {
+  const written = formatThaiDate(date);
+  return `${WEEKDAYS[new Date(date).getUTCDay()]} ${year ? written : written.slice(0, -5)}`;
+}
+
+/** The month this many months later, or earlier when negative. */
+export function addMonths(yearAndMonth: string, months: number): string {
+  const [year, month] = yearAndMonth.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1 + months, 1)).toISOString().slice(0, 7);
+}

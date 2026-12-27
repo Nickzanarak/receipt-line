@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { createLineApi, LineError } from "@/channels/line/api";
-import { toMessages } from "@/channels/line/card";
+import { toMessages, type WebLink } from "@/channels/line/card";
 import type { LineBot } from "@/channels/line/settings";
 import type { Answer } from "@/chat/types";
 import type { ChatChannel, Delivery } from "@/chat/work";
@@ -13,12 +13,16 @@ const BUSY_SECONDS = 40;
 const Sent = z.object({ sentMessages: z.array(z.object({ id: z.string() })) });
 const Refusal = z.object({ message: z.string() });
 
-export function createLineChannel(bot: LineBot, fetcher: typeof fetch = fetch): ChatChannel {
+export function createLineChannel(
+  bot: LineBot,
+  webLink: WebLink,
+  fetcher: typeof fetch = fetch,
+): ChatChannel {
   const api = createLineApi(bot, fetcher);
 
   async function push(sender: string, answers: Answer[], key: string): Promise<Delivery> {
     try {
-      const input = { to: sender, messages: toMessages(answers) };
+      const input = { to: sender, messages: toMessages(answers, webLink) };
       return sentAs(answers, await api.call("POST", "/v2/bot/message/push", input, { "x-line-retry-key": key }));
     } catch (error) {
       if (!(error instanceof LineError)) throw error;
@@ -49,7 +53,7 @@ export function createLineChannel(bot: LineBot, fetcher: typeof fetch = fetch): 
     async deliver({ sender, replyToken }, answers, key) {
       if (replyToken) {
         try {
-          const input = { replyToken, messages: toMessages(answers) };
+          const input = { replyToken, messages: toMessages(answers, webLink) };
           return sentAs(answers, await api.call("POST", "/v2/bot/message/reply", input));
         } catch (error) {
           // Too old or already used. Anything else would fail in a push as well.

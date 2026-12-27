@@ -21,11 +21,14 @@ const NOT_PAID = {
 /** A bill can hold any amount of text, a card only 30 KB. */
 const MOST_LETTERS = 120;
 
+/** Makes the address under which a page of ours opens from the chat. */
+export type WebLink = (path: string) => string;
+
 /** Our answers in the form in which LINE wants its messages. */
-export function toMessages(answers: Answer[]): messagingApi.Message[] {
+export function toMessages(answers: Answer[], webLink: WebLink): messagingApi.Message[] {
   return answers.map((answer) => {
     if (answer.kind === "card") {
-      return bubble(previewOf(answer), entryLines(answer), answer.buttons);
+      return bubble(previewOf(answer), entryLines(answer, webLink), answer.buttons);
     }
     const { text, buttons = [] } = answer;
     if (buttons.length === 0) return { type: "text", text };
@@ -53,7 +56,7 @@ function previewOf({ title, entry }: Card): string {
   return parts.filter(Boolean).join(" ");
 }
 
-function entryLines({ title, entry }: Card): Component[] {
+function entryLines({ title, entry }: Card, webLink: WebLink): Component[] {
   const accent = entry.direction === "income" ? INCOME : EXPENSE;
   const amount = entry.total === null ? "ยังไม่มียอดเงิน" : `฿${formatBaht(entry.total)}`;
   const rows = [
@@ -71,6 +74,7 @@ function entryLines({ title, entry }: Card): Component[] {
     { type: "separator", margin: "md" },
     { type: "box", layout: "vertical", spacing: "sm", margin: "md", contents: rows },
     ...(entry.doubts.length > 0 && !entry.deleted ? [doubtBox(entry)] : []),
+    ...(entry.deleted ? [] : [linkTo(entry, webLink)]),
   ];
 }
 
@@ -100,6 +104,13 @@ function doubtBox(entry: EntryView): Box {
       words(`⚠ ${doubtText(doubt, entry)}`, { size: "sm", color: ALERT }),
     ),
   };
+}
+
+function linkTo({ id, kind }: EntryView, webLink: WebLink): messagingApi.FlexText {
+  // What was typed has no picture.
+  const text = kind === null ? "แก้ทุกช่องในเว็บ" : "ดูรูปบิลและแก้ทุกช่องในเว็บ";
+  const action = { type: "uri", label: "เปิดในเว็บ", uri: webLink(`/app/entries/${id}`) } as const;
+  return { ...words(text, { size: "sm", color: EXPENSE }), decoration: "underline", margin: "lg", action };
 }
 
 const words = (

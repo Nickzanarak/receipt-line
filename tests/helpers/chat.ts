@@ -13,6 +13,7 @@ import type { Doing } from "../../scripts/line/messaging";
 import { STAND_IN_CHANNEL, startLine } from "../../scripts/line/stand-in";
 import { addBusiness, createTestDb, type TestBusiness } from "./db";
 
+const webLink = (path: string) => `https://receipts.example${path}`;
 const usage: Usage = { model: "gpt-6-luna", inputTokens: 7000, outputTokens: 260, ms: 2900 };
 
 /** A photo that no other call makes. */
@@ -29,7 +30,7 @@ export async function makePhoto(seed = Math.floor(Math.random() * 0xffffff)): Pr
 export async function startChat() {
   const db = await createTestDb();
   const line = await startLine(0);
-  const channel = createLineChannel({ ...STAND_IN_CHANNEL, apiUrl: line.url, dataUrl: line.url });
+  const channel = createLineChannel({ ...STAND_IN_CHANNEL, apiUrl: line.url, dataUrl: line.url }, webLink);
 
   const stored = new Map<string, Uint8Array>();
   const files: BillFiles = {
@@ -72,7 +73,7 @@ export async function startChat() {
     files,
     readBill: (bytes, ctx) => readBill(bytes, ctx, reader),
     readNote: notes.read,
-    webLink: (path) => `https://receipts.example${path}`,
+    webLink,
   };
   const run = (change: Partial<{ channel: ChatChannel }> = {}) =>
     work({ db, channel, handle: createHandle(deps), ...change });
@@ -127,8 +128,8 @@ export function wordsOf(message: unknown): string[] {
 
 export function buttonsOf(message: unknown): { label: string; data?: string; uri?: string; fillInText?: string }[] {
   const found: { label: string }[] = [];
-  JSON.stringify(message, (key, value) => {
-    if (key === "action") found.push(value);
+  JSON.stringify(message, (_, value) => {
+    if (value?.type === "button") found.push(value.action);
     return value;
   });
   return found;

@@ -22,7 +22,7 @@ export async function workNow(ids: string[] = []) {
   const settings = lineBot();
   if (!settings) return { done: 0, later: 0, failed: 0 };
   // Kept between requests, together with the access token for LINE.
-  bot ??= create(createLineChannel(settings));
+  bot ??= create(createLineChannel(settings, webLink(process.env)));
   return work({ db: getDb(), ...bot }, ids);
 }
 

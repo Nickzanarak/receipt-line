@@ -6,6 +6,8 @@ import { toMessages } from "@/channels/line/card";
 import type { Answer, Button } from "@/chat/types";
 import type { EntryView } from "@/entries/entry";
 
+const webLink = (path: string) => `https://web.example${path}`;
+const messagesFor = (answers: Answer[]) => toMessages(answers, webLink);
 const entry: EntryView = {
   id: "5f2c8f0e-0000-4000-8000-000000000000",
   status: "saved",
@@ -33,7 +35,7 @@ const card = (change: Partial<EntryView> = {}, buttons: Button[] = []): Answer =
 /** Every text on the card, from top to bottom. */
 const wordsOf = (answer: Answer): string[] => {
   const found: string[] = [];
-  JSON.stringify(toMessages([answer])[0], (key, value) => {
+  JSON.stringify(messagesFor([answer])[0], (key, value) => {
     if ((key === "text" || key === "label") && typeof value === "string") found.push(value);
     return value;
   });
@@ -41,7 +43,7 @@ const wordsOf = (answer: Answer): string[] => {
 };
 
 test("plain words stay a plain message", () => {
-  expect(toMessages([{ kind: "text", text: "ได้ครับ" }])).toEqual([{ type: "text", text: "ได้ครับ" }]);
+  expect(messagesFor([{ kind: "text", text: "ได้ครับ" }])).toEqual([{ type: "text", text: "ได้ครับ" }]);
 });
 
 describe("a card", () => {
@@ -58,7 +60,17 @@ describe("a card", () => {
       "วัตถุดิบ/สินค้าเพื่อขาย",
       "VAT",
       "฿84.00",
+      "ดูรูปบิลและแก้ทุกช่องในเว็บ",
+      "เปิดในเว็บ",
     ]);
+  });
+
+  test("leads to its page on the web, unless it is in the trash", () => {
+    const uri = `https://web.example/app/entries/${entry.id}`;
+    expect(JSON.stringify(messagesFor([card()]))).toContain(uri);
+    expect(JSON.stringify(messagesFor([card({ deleted: true })]))).not.toContain(uri);
+    // Something typed has no picture.
+    expect(wordsOf(card({ kind: null }))).toContain("แก้ทุกช่องในเว็บ");
   });
 
   test("leaves out what the bill does not have, and adds what is unusual", () => {
@@ -83,7 +95,7 @@ describe("a card", () => {
   });
 
   test("tells the most important in the preview of the chat", () => {
-    expect(toMessages([card()])[0]).toMatchObject({
+    expect(messagesFor([card()])[0]).toMatchObject({
       type: "flex",
       altText: "บันทึกรายจ่ายแล้ว ฿1,284.00 ร้านทดสอบ สาขาบางนา",
     });
@@ -93,7 +105,7 @@ describe("a card", () => {
     const long = "ก".repeat(5000);
     const doubts = FIELD_NAMES.flatMap((field) => DOUBT_REASONS.map((why) => ({ field, why }))).slice(0, 15);
     const buttons = [1, 2, 3].map((i) => ({ label: "ถูกต้อง", action: "x".repeat(200) + i }));
-    const [message] = toMessages([
+    const [message] = messagesFor([
       card({ vendorName: long, description: long, docNumber: long, category: long, doubts }, buttons),
     ]) as { altText: string; contents: unknown }[];
     expect(Buffer.byteLength(JSON.stringify(message.contents))).toBeLessThan(30_000);
@@ -104,7 +116,7 @@ describe("a card", () => {
 describe("a button", () => {
   const actionsOf = (...buttons: Button[]) => {
     const found: unknown[] = [];
-    JSON.stringify(toMessages([{ kind: "text", text: "เลือก", buttons }]), (key, value) => {
+    JSON.stringify(messagesFor([{ kind: "text", text: "เลือก", buttons }]), (key, value) => {
       if (key === "action") found.push(value);
       return value;
     });

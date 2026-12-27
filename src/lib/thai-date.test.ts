@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { parseThaiDate, todayInBangkok } from "@/lib/thai-date";
+import { addMonths, formatThaiDay, formatThaiMonthInFull, parseThaiDate, todayInBangkok } from "@/lib/thai-date";
 
 const today = "2026-12-24";
 
@@ -69,4 +69,15 @@ describe("parseThaiDate", () => {
 test("Bangkok day starts at 17:00 UTC", () => {
   expect(todayInBangkok(new Date("2026-12-24T16:59:59Z"))).toBe("2026-12-24");
   expect(todayInBangkok(new Date("2026-12-24T18:00:00Z"))).toBe("2026-12-25");
+});
+
+test("days and months as headings", () => {
+  expect(formatThaiDay("2026-12-27")).toBe("อาทิตย์ 27 ธ.ค.");
+  expect(formatThaiDay("2026-01-01", { year: true })).toBe("พฤหัสบดี 1 ม.ค. 2569");
+  expect(formatThaiMonthInFull("2026-12")).toBe("ธันวาคม 2569");
+});
+
+test("the months before and after", () => {
+  expect(addMonths("2026-12", 1)).toBe("2027-01");
+  expect(addMonths("2026-01", -1)).toBe("2025-12");
 });

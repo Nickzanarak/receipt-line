@@ -20,7 +20,7 @@ export async function setUpLine(api: LineApi, { site, picture, webAddress }: Opt
     throw new Error("ที่อยู่เว็บต้องขึ้นต้นด้วย https://");
   }
   // LINE looks at our cards without sending them to anybody.
-  await api.call("POST", "/v2/bot/message/validate/reply", { messages: toMessages(examples(webAddress)) });
+  await api.call("POST", "/v2/bot/message/validate/reply", { messages: toMessages(examples(webAddress), () => webAddress) });
 
   const endpoint = new URL("/api/line/webhook", site).href;
   await api.call("PUT", "/v2/bot/channel/webhook/endpoint", { endpoint });

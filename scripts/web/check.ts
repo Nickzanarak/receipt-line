@@ -1,0 +1,195 @@
+import { execFileSync, spawn } from "node:child_process";
+import { mkdir, rm } from "node:fs/promises";
+import { type Page, chromium } from "playwright-core";
+import sharp from "sharp";
+import { DEFAULT_CATEGORIES } from "@/accounts/default-categories";
+import { sessionCookie } from "@/auth/session";
+import * as schema from "@/db/schema";
+import { addDays, todayInBangkok } from "@/lib/thai-date";
+import { folderFiles } from "@/storage/bill-files";
+import { addBusiness, addTransaction, createTestDb } from "../../tests/helpers/db";
+import { serve } from "../db/serve";
+
+// Opens every page of the web app as a phone and as a computer, with invented
+// entries in a database of its own, and leaves pictures of them in private/.
+
+const DB_PORT = 54341;
+const WEB_PORT = 3106;
+const SITE = `http://localhost:${WEB_PORT}`;
+const PICTURES = "private/web-check";
+const FILES = "private/dev-files";
+const SIZES = { phone: { width: 360, height: 740 }, computer: { width: 1280, height: 800 } };
+
+async function main() {
+  // The site signs with the secret for this computer, so we have to as well.
+  Object.assign(process.env, { NODE_ENV: "development", SESSION_SECRET: "" });
+  const db = await createTestDb();
+  const { shop, empty } = await fill(db);
+  const database = await serve(db.$client, DB_PORT);
+  const site = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "-p", String(WEB_PORT)], {
+    env: {
+      ...process.env,
+      NODE_ENV: "development",
+      DATABASE_URL: `postgres://postgres@127.0.0.1:${DB_PORT}/postgres`,
+      // Never the real ones.
+      SUPABASE_URL: "",
+      SUPABASE_SECRET_KEY: "",
+      SESSION_SECRET: "",
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let log = "";
+  for (const stream of [site.stdout, site.stderr]) stream.on("data", (text) => (log += text));
+
+  const problems: string[] = [];
+  const browser = await chromium
+    .launch({ channel: "msedge" })
+    .catch(() => chromium.launch({ channel: "chrome" }));
+  try {
+    for (let i = 0; i < 60 && !log.includes("Ready"); i++) await new Promise((go) => setTimeout(go, 500));
+    await rm(PICTURES, { recursive: true, force: true });
+    await mkdir(PICTURES, { recursive: true });
+
+    const pages: { name: string; path: string; userId?: string }[] = [
+      { name: "login", path: "/login" },
+      { name: "home", path: "/app", userId: shop.userId },
+      { name: "entries", path: "/app/entries", userId: shop.userId },
+      { name: "search", path: "/app/entries?month=all&q=ผัก&in=expense", userId: shop.userId },
+      { name: "to-check", path: "/app/entries?month=all&status=check", userId: shop.userId },
+      { name: "nothing-found", path: "/app/entries?q=ไม่มีแน่นอน", userId: shop.userId },
+      { name: "empty-month", path: "/app/entries?month=2020-01", userId: shop.userId },
+      { name: "new-customer", path: "/app/entries", userId: empty.userId },
+    ];
+    // One after the other: the first visit to a page builds it.
+    for (const [size, viewport] of Object.entries(SIZES)) {
+      const page = await browser.newPage({ viewport });
+      page.on("console", (message) => {
+        if (message.type() === "error") problems.push(`${page.url()} (${size}): ${message.text()}`);
+      });
+      page.on("pageerror", (error) => problems.push(`${page.url()} (${size}): ${error.message}`));
+      for (const { name, path, userId } of pages) {
+        await page.context().clearCookies();
+        if (userId) {
+          const { name: cookie, value } = await sessionCookie({ userId });
+          await page.context().addCookies([{ name: cookie, value, url: SITE, httpOnly: true }]);
+        }
+        await page.goto(SITE + path, { waitUntil: "networkidle" });
+        problems.push(...(await problemsOf(page)).map((problem) => `${name} (${size}): ${problem}`));
+        await page.screenshot({ path: `${PICTURES}/${name}-${size}.png` });
+      }
+      if (size === "phone") problems.push(...(await walkThroughList(page, shop.userId)));
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+    if (process.platform === "win32") {
+      execFileSync("taskkill", ["/T", "/F", "/PID", String(site.pid)], { stdio: "ignore" });
+    } else site.kill();
+    await database.stop();
+    await folderFiles(FILES).remove([picturePath(shop.businessId)]);
+  }
+  problems.push(...log.split("\n").filter((line) => /⨯|Error:/.test(line)));
+  // The first line says what is wrong, the others only where React was.
+  for (const problem of new Set(problems.map((text) => text.split("\n")[0]))) console.error(`✗ ${problem}`);
+  console.log(problems.length === 0 ? "ทุกหน้าผ่าน" : "มีหน้าที่ไม่ผ่าน");
+  console.log(`ดูรูปได้ที่ ${PICTURES}`);
+  process.exit(problems.length === 0 ? 0 : 1);
+}
+
+const problemsOf = (page: Page) =>
+  page.evaluate(() => {
+    const found: string[] = [];
+    const { scrollWidth, clientWidth } = document.documentElement;
+    if (scrollWidth > clientWidth) found.push(`scrolls sideways (${scrollWidth} > ${clientWidth})`);
+    if (document.querySelectorAll("h1").length !== 1) found.push("does not have exactly one <h1>");
+    for (const element of document.querySelectorAll("main a, main button, main select, main input, nav a")) {
+      const { width, height } = element.getBoundingClientRect();
+      const isInText = element.matches("p a, label a");
+      if (width > 0 && height < 44 && !isInText) {
+        found.push(`"${element.textContent || element.getAttribute("name")}" is ${height} px high`);
+      }
+    }
+    for (const image of document.images) {
+      if (image.complete && image.naturalWidth === 0) found.push(`no picture at ${image.src}`);
+    }
+    return found;
+  });
+
+/** What a person does with the list. */
+async function walkThroughList(page: Page, userId: string): Promise<string[]> {
+  const problems: string[] = [];
+  const expectAddress = async (what: string, wanted: RegExp) => {
+    await page.waitForURL(wanted, { timeout: 5000 }).catch(() => problems.push(`${what}: is at ${page.url()}`));
+  };
+  const { name, value } = await sessionCookie({ userId });
+  await page.context().addCookies([{ name, value, url: SITE, httpOnly: true }]);
+  await page.goto(`${SITE}/app/entries?month=all`, { waitUntil: "networkidle" });
+  await page.getByRole("link", { name: "แสดงเพิ่ม" }).click();
+  await expectAddress("show more", /n=100/);
+  await page.getByLabel("หมวด").selectOption({ label: "ค่าเช่า" });
+  await expectAddress("choosing a category", /cat=[0-9a-f-]{36}/);
+  await page.getByRole("link", { name: "รายรับ", exact: true }).click();
+  await expectAddress("choosing income", /in=income(?!.*cat=)/);
+  await page.getByRole("searchbox").fill("ขายหน้าร้าน");
+  await page.keyboard.press("Enter");
+  await expectAddress("searching", /q=/);
+  await page.getByText("เงินเข้า").waitFor();
+  // Coming from a link in the chat without being logged in.
+  await page.context().clearCookies();
+  await page.goto(`${SITE}/app/entries?month=2026-05`);
+  await expectAddress("a visitor", /\/login\?next=%2Fapp%2Fentries%3Fmonth%3D2026-05/);
+  return problems;
+}
+
+const picturePath = (businessId: string) => `${businessId}/check.jpg`;
+
+/** A shop with 60 entries of every kind, and one that has just signed up. */
+async function fill(db: Awaited<ReturnType<typeof createTestDb>>) {
+  const shop = await addBusiness(db, "บ้านสวนกาแฟ");
+  const empty = await addBusiness(db, "ร้านที่เพิ่งสมัครวันนี้และมีชื่อยาวมากจนต้องขึ้นบรรทัดใหม่");
+  const { businessId } = shop;
+  const added = await db
+    .insert(schema.categories)
+    .values(
+      (["expense", "income"] as const).flatMap((direction) =>
+        DEFAULT_CATEGORIES[direction]
+          .filter((name) => name !== "อื่นๆ")
+          .map((name, position) => ({ businessId, direction, name, position })),
+      ),
+    )
+    .returning();
+  const categoryId = (name: string) => added.find((category) => category.name === name)?.id;
+
+  const drawing = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800"><rect width="600" height="800" fill="#7c5a3c"/>
+    <rect x="110" y="70" width="380" height="660" fill="#fdfdf8"/>${Array.from({ length: 12 }, (_, i) => `<rect x="150" y="${130 + i * 45}" width="${i % 3 ? 300 : 180}" height="12" fill="#555"/>`).join("")}</svg>`;
+  const bytes = new Uint8Array(await sharp(Buffer.from(drawing)).jpeg().toBuffer());
+  await folderFiles(FILES).put(picturePath(businessId), bytes, "image/jpeg");
+  const [file] = await db
+    .insert(schema.files)
+    .values({ businessId, storagePath: picturePath(businessId), sha256: "0".repeat(64), mediaType: "image/jpeg", sizeBytes: bytes.length })
+    .returning();
+
+  const today = todayInBangkok();
+  const old = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
+  const bill = { kind: "receipt", fileId: file.id } as const;
+  const add = (change: Parameters<typeof addTransaction>[2]) =>
+    addTransaction(db, shop, { createdAt: old, docDate: today, ...change });
+  const income = { direction: "income", categoryId: categoryId("ขายสินค้า") } as const;
+  await add({ ...income, description: "ขายหน้าร้าน", total: 642000 });
+  await add({ description: "ค่าน้ำแข็ง", total: 8000 });
+  await add({ ...bill, vendorName: "ร้านวัสดุ ช่างเมฆ", description: "ถุงกระดาษ", total: 51300 });
+  await add({ ...bill, vendorName: "เจ๊หมวยผักสด", description: "ผักรวม", total: 61600, status: "needs_review", doubts: [{ field: "total", why: "unclear" }, { field: "docDate", why: "unclear" }] });
+  await add({ ...bill, vendorName: "Bluebird Hosting", description: "Cloud server", total: null, status: "incomplete", currency: "USD", originalTotalText: "24.00", doubts: [{ field: "currency", why: "foreign_currency" }] });
+  await add({ kind: "invoice", vendorName: "บริษัท ชื่อยาวมากเพื่อดูว่าหน้าจอเล็กตัดบรรทัดได้ถูกต้องหรือไม่ จำกัด (มหาชน) สาขาที่ 00012", description: "ค่าเช่า", categoryId: categoryId("ค่าเช่า"), total: 1234567890, paid: false });
+  // Sent just now, but the bill is an old one.
+  await add({ ...bill, vendorName: "ร้านป้าแจ๋ว", description: "กับข้าว", total: 63900, docDate: "2026-05-14", createdAt: new Date() });
+  for (let i = 0; i < 53; i++) {
+    await add({ docDate: addDays(today, -i), description: i % 2 ? "ผักและเนื้อ" : "ค่าเช่าแผง", categoryId: categoryId(i % 2 ? "วัตถุดิบ/สินค้าเพื่อขาย" : "ค่าเช่า"), total: 10_000 + i * 725 });
+  }
+  return { shop, empty };
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

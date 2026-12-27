@@ -7,6 +7,7 @@ import { STAND_IN_CHANNEL, startLine } from "../../../scripts/line/stand-in";
 
 const KEY = "0b2c5c1e-7d1a-8c3f-8a51-1f2e3d4c5b6a";
 const OTHER_KEY = "1b2c5c1e-7d1a-8c3f-8a51-1f2e3d4c5b6a";
+const webLink = (path: string) => `https://web.example${path}`;
 const say = (text: string): Answer[] => [{ kind: "text", text }];
 
 let line: Awaited<ReturnType<typeof startLine>>;
@@ -19,7 +20,7 @@ beforeAll(async () => {
 afterAll(() => line.stop());
 beforeEach(() => {
   Object.assign(line.messaging.state, { sent: [], loading: [], failures: [], quotaUsedUp: false, tokensIssued: 0 });
-  channel = createLineChannel(bot);
+  channel = createLineChannel(bot, webLink);
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 const state = () => line.messaging.state;
@@ -120,7 +121,7 @@ describe("the access token", () => {
   });
 
   test("is asked for again after LINE failed to give one", async () => {
-    const wrong = createLineChannel({ ...bot, channelSecret: "wrong" });
+    const wrong = createLineChannel({ ...bot, channelSecret: "wrong" }, webLink);
     const to = { sender: "U1", replyToken: null };
     await expect(wrong.deliver(to, say("ได้"), KEY)).rejects.toMatchObject({ code: "status 400" });
     await expect(wrong.deliver(to, say("ได้"), KEY)).rejects.toMatchObject({ code: "status 400" });

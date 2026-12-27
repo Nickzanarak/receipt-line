@@ -34,7 +34,7 @@ const views = (tx: Tx) =>
     .from(transactions)
     .innerJoin(categories, eq(categories.id, transactions.categoryId));
 
-function toView({ entry, category }: { entry: EntryRow; category: string }): EntryView {
+export function toView({ entry, category }: { entry: EntryRow; category: string }): EntryView {
   const { id, status, direction, kind, docDate, vendorName, description, docNumber } = entry;
   const { total, vat, currency, originalTotalText, paid, doubts, deletedAt } = entry;
   const printed = { docDate, vendorName, description, docNumber, total, vat, currency, originalTotalText };

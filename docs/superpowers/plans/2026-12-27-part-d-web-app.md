@@ -67,12 +67,14 @@
 
 **Files:** The mock-ups are `private/web-looks/` (outside Git: they hold pictures of the invented bills). After the choice modify `src/app/globals.css`, `src/app/layout.tsx`, `src/components/form.tsx`, `src/app/(auth)/layout.tsx`.
 
-**Produces:** colour, type and spacing tokens as Tailwind `@theme` variables: `--color-paper`, `--color-ink`, `--color-quiet`, `--color-line`, `--color-brand`, `--color-income`, `--color-expense`, `--color-check`, `--font-body`, `--font-figures`.
+**Produces:** colour, type and spacing tokens as Tailwind `@theme` variables: `--color-paper`, `--color-ink`, `--color-quiet`, `--color-line`, `--color-brand`, `--color-income`, `--color-expense`, `--color-check`, `--font-body`, and beside them `card`, `field`, `check-paper` and `problem`.
 
-- [ ] **Step 1:** Mock-ups of the overview, the list and one entry, on a phone and a computer, with the same invented data in each look.
-- [ ] **Step 2: The owner chooses.** Nothing below that a customer can see starts before this.
-- [ ] **Step 3:** Put the tokens into `globals.css`, fonts from `@fontsource` packages (no request to other servers), and dress the login and sign-up pages in them.
-- [ ] **Step 4:** Contrast of every text and background pair at least 4.5:1, checked in `src/app/look.test.ts` with the values read from `globals.css`. Commit `feat: the look of the web app`.
+**Chosen on 27 Dec 2026: look ข, like the cards in LINE.** One family, IBM Plex Sans Thai Looped, so no `--font-figures`; amounts use its even-width figures.
+
+- [x] **Step 1:** Mock-ups of the overview, the list and one entry, on a phone and a computer, with the same invented data in each look.
+- [x] **Step 2: The owner chooses.** Nothing below that a customer can see starts before this.
+- [x] **Step 3:** Put the tokens into `globals.css`, fonts from `@fontsource` packages (no request to other servers), and dress the login and sign-up pages in them.
+- [x] **Step 4:** Contrast of every text and background pair at least 4.5:1, checked in `src/app/look.test.ts` with the values read from `globals.css`. Commit `feat: the look of the web app`.
 
 ### Task 2: Frame and list (D2)
 
@@ -98,12 +100,15 @@ requireActor(next?: string): Promise<Actor>                                     
 - `newElsewhere` shows above the list: `เพิ่งเพิ่ม แต่วันที่บนบิลเป็นเดือนอื่น` with a link to each entry.
 - An empty month offers the last month with entries. An empty search offers to clear it.
 - Navigation: ภาพรวม, รายการ, เพิ่ม, ตั้งค่า. A bar at the bottom on phones, at the side from 1024 px. The trash is linked from the list and the settings.
+- The chosen look shows a small picture of the bill in each row: `/api/files/<entryId>/small`, 104 × 120 px, made when asked for and kept for a day by that browser only. A PDF has a drawing instead.
+- `newElsewhere` is asked only for the current month without other filters: in an older month everything added today would be "elsewhere".
+- The navigation gets เพิ่ม in Task 4 and ตั้งค่า in Task 8, together with their pages.
 - The LINE card gets one more line, `ดูรูปบิลและแก้ทุกช่องในเว็บ`, that opens `/app/entries/<id>` through `webLink`. Not on a deleted entry.
 
-- [ ] **Step 1: Failing tests.** `list-entries.test.ts`: each filter alone and all together; sums equal `monthTotals` for the same month; `100%` finds only text with `100%`; `1,284` finds a total of 1,284.00; the 51st entry only with `most: 100`, while the sums stay the same; another business's entries and category IDs give nothing; an entry of 14 May added today is in `newElsewhere` for December and not for May. `filters.test.ts`: `month=2026-13`, `n=-1`, `n=99999`, `cat=x` and repeated names give defaults; `filterLink` and `readFilter` are inverse. `current.test.ts`: a visitor of an entry comes back to it after the login, and `next=//evil.example` goes to `/app`. `card.test.ts`: the new line and its address; still under 30 KB.
-- [ ] **Step 2: Run** `npx vitest run src/entries src/app/app src/auth src/channels`. Expected: FAIL, the modules do not exist.
-- [ ] **Step 3: Implement.** `scripts/web/check.ts` starts `next dev` with PGlite and 60 invented entries, signs in with a cookie from `sessionCookie`, and opens each page at 360 × 740 and 1280 × 800. It fails on console errors, sideways scrolling, or a missing `<h1>`.
-- [ ] **Step 4: Run** the tests and `npm run web:check`. Expected: PASS. Look at the pictures it leaves in `private/web-check/`. Commit `feat: list and search entries on the web`.
+- [x] **Step 1: Failing tests.** `list-entries.test.ts`: each filter alone and all together; sums equal `monthTotals` for the same month; `100%` finds only text with `100%`; `1,284` finds a total of 1,284.00; the 51st entry only with `most: 100`, while the sums stay the same; another business's entries and category IDs give nothing; an entry of 14 May added today is in `newElsewhere` for December and not for May. `filters.test.ts`: `month=2026-13`, `n=-1`, `n=99999`, `cat=x` and repeated names give defaults; `filterLink` and `readFilter` are inverse. `current.test.ts`: a visitor of an entry comes back to it after the login, and `next=//evil.example` goes to `/app`. `card.test.ts`: the new line and its address; still under 30 KB.
+- [x] **Step 2: Run** `npx vitest run src/entries src/app/app src/auth src/channels`. Expected: FAIL, the modules do not exist.
+- [x] **Step 3: Implement.** `scripts/web/check.ts` starts `next dev` with PGlite and 60 invented entries, signs in with a cookie from `sessionCookie`, and opens each page at 360 × 740 and 1280 × 800. It fails on console errors, sideways scrolling, or a missing `<h1>`.
+- [x] **Step 4: Run** the tests and `npm run web:check`. Expected: PASS. Look at the pictures it leaves in `private/web-check/`. Commit `feat: list and search entries on the web`.
 
 ### Task 3: One entry (D3)
 

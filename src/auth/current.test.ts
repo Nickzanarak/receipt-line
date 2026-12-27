@@ -55,6 +55,12 @@ describe("a page for customers", () => {
     await come({ identity });
     await expect(requireActor()).rejects.toThrow("goes to /sign-up");
   });
+
+  test("comes back after the login, but only to our own site", async () => {
+    const page = "/app/entries/1?month=2026-12&q=%E0%B8%9C";
+    await expect(requireActor(page)).rejects.toThrow(`goes to /login?${new URLSearchParams({ next: page })}`);
+    await expect(requireActor("//evil.example")).rejects.toThrow(/goes to \/login$/);
+  });
 });
 
 describe("a page for signing up", () => {
