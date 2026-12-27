@@ -37,6 +37,8 @@ export async function startChat() {
     put: async (path, bytes) => void stored.set(path, bytes),
     get: async (path) => stored.get(path) ?? null,
     remove: async (paths) => paths.forEach((path) => stored.delete(path)),
+    link: async (path) => `https://storage.example/${path}`,
+    uploadLink: async (path) => `https://storage.example/upload/${path}`,
   };
 
   /** What the AI answers next. The last one stays. */

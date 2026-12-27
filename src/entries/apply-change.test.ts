@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { applyChange, type Changeable } from "@/entries/apply-change";
+import { applyChange, type Changeable, gapOf } from "@/entries/apply-change";
 
 /** A tax invoice: 1,200 + 84 VAT = 1,284. */
 const invoice: Changeable = {
@@ -8,6 +8,8 @@ const invoice: Changeable = {
   kind: "tax_invoice",
   docDate: "2026-12-24",
   vendorName: "บริษัท ทดสอบ จำกัด",
+  vendorTaxId: null,
+  branch: null,
   description: "ผัก",
   docNumber: "INV-1",
   subtotal: 120000,
@@ -116,4 +118,58 @@ test("the entry that was given stays as it was", () => {
   const before = structuredClone(invoice);
   apply({ total: 1 });
   expect(invoice).toEqual(before);
+});
+
+describe("the other amounts", () => {
+  const mismatch = { field: "vat", why: "sum_mismatch" };
+
+  test.each([
+    [{ subtotal: 110000 }],
+    [{ discount: 10000 }],
+    [{ vat: 4800 }],
+    [{ wht: 3600 }],
+  ])("that no longer add up are saved with a warning: %o", (change) => {
+    expect(apply(change)).toMatchObject({ ...change, total: 128400, status: "needs_review", doubts: [mismatch] });
+  });
+
+  test("changed together so that they add up raise no questions", () => {
+    expect(apply({ discount: 20000, vat: 7000, wht: 3000, total: 104000 })).toMatchObject({ status: "saved", doubts: [] });
+  });
+
+  test("may be a baht off, and no more", () => {
+    expect(apply({ subtotal: 120100 })).toMatchObject({ status: "saved" });
+    expect(apply({ subtotal: 120101 })).toMatchObject({ status: "needs_review", doubts: [mismatch] });
+  });
+
+  test("can be emptied, and then there is nothing to compare", () => {
+    expect(apply({ subtotal: null, vat: null })).toMatchObject({ subtotal: null, vat: null, status: "saved" });
+    expect(apply({ subtotal: null, vat: 50000 })).toMatchObject({ doubts: [mismatch] });
+  });
+
+  test("that add up now take the warning of the bill reader away", () => {
+    const doubts: Changeable["doubts"] = [{ field: "total", why: "sum_mismatch" }];
+    expect(apply({ subtotal: 120000 }, { subtotal: 99900, status: "needs_review", doubts })).toMatchObject({
+      status: "saved",
+      doubts: [],
+    });
+  });
+
+  test("do not settle a total that could not be read clearly", () => {
+    const doubts: Changeable["doubts"] = [{ field: "total", why: "unclear" }];
+    expect(apply({ vat: 8400 }, { status: "needs_review", doubts })).toMatchObject({ doubts });
+  });
+
+  test("do not matter while there is no total", () => {
+    const doubts: Changeable["doubts"] = [{ field: "total", why: "missing" }];
+    expect(apply({ subtotal: 500 }, { total: null, status: "incomplete", doubts })).toMatchObject({
+      status: "incomplete",
+      doubts,
+    });
+  });
+});
+
+test("the gap between the amounts and the total is named", () => {
+  expect(gapOf({ ...invoice, vat: 4800 })).toBe(-3600);
+  expect(gapOf({ ...invoice, vat: 8450 })).toBe(0);
+  expect(gapOf({ ...invoice, subtotal: null })).toBe(0);
 });

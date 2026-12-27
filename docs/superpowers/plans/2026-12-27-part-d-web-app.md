@@ -124,6 +124,8 @@ BillFiles.link(path: string, seconds: number): Promise<string>          // signe
 BillFiles.uploadLink(path: string): Promise<string>                     // signed address for one PUT, used in Task 4
 ```
 
+**As built:** `editEntry(tx, who, id, change, { seen, confirm })` in `src/entries/edit-entry.ts` holds the check for changes made meanwhile, so the chat keeps `changeEntry` as it is. `readEntryForm(values, before)` compares with what the page had shown: an untouched field is never judged, even when it was misread. After a change from elsewhere only the fields this person touched keep what they typed. `BillFiles.link` and `uploadLink` were tried against the test storage, with 9.9 MB, over 10 MB and a wrong type.
+
 **Decisions:**
 - Order of the form: in or out, amount, date, shop, category, description, paid; then under `รายละเอียดภาษีและเอกสาร` tax ID, branch, document number, amount before tax, discount, VAT, withholding tax. That part starts open when it holds a doubt or the entry is a tax invoice.
 - Date: three selects (day, month name, year in the Buddhist Era). The browser's date picker shows Common Era years on many phones, which leads to entries 543 years off.
@@ -136,8 +138,8 @@ BillFiles.uploadLink(path: string): Promise<string>                     // signe
 - Deleting goes back to the list with `ลบแล้ว` and `เลิกทำ`. An entry in the trash shows its values without a form and offers `กู้คืน`.
 - On this computer the signed addresses point to `/api/local-files/<token>`, which answers 404 anywhere else.
 
-- [ ] **Step 1: Failing tests.** `apply-change.test.ts`: VAT, subtotal, discount and withholding tax each changed alone and together; 1 baht off passes, 1.01 does not; `null` empties a field. `change-entry`: `ifUnchangedSince` older than the last change gives `changed_meanwhile` and writes nothing. `actions.test.ts`: another business's ID changes nothing; an untouched doubt stays; a wrong field keeps everything typed; two taps on save write one history row. `route.test.ts`: other people's files 404, no login 401, HEIC gives JPEG bytes, the address of a PDF expires in 300 seconds, a local token for reading cannot write.
-- [ ] **Step 2–4** as in Task 2, with an entry of each status in `web:check`. Commit `feat: look at a bill and correct it on the web`.
+- [x] **Step 1: Failing tests.** `apply-change.test.ts`: VAT, subtotal, discount and withholding tax each changed alone and together; 1 baht off passes, 1.01 does not; `null` empties a field. `change-entry`: `ifUnchangedSince` older than the last change gives `changed_meanwhile` and writes nothing. `actions.test.ts`: another business's ID changes nothing; an untouched doubt stays; a wrong field keeps everything typed; two taps on save write one history row. `route.test.ts`: other people's files 404, no login 401, HEIC gives JPEG bytes, the address of a PDF expires in 300 seconds, a local token for reading cannot write.
+- [x] **Step 2–4** as in Task 2, with an entry of each status in `web:check`. Commit `feat: look at a bill and correct it on the web`.
 
 ### Task 4: Add entries (D4)
 

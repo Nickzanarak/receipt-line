@@ -1,5 +1,6 @@
 import { execFileSync, spawn } from "node:child_process";
 import { mkdir, rm } from "node:fs/promises";
+import { PDFDocument } from "pdf-lib";
 import { type Page, chromium } from "playwright-core";
 import sharp from "sharp";
 import { DEFAULT_CATEGORIES } from "@/accounts/default-categories";
@@ -24,7 +25,7 @@ async function main() {
   // The site signs with the secret for this computer, so we have to as well.
   Object.assign(process.env, { NODE_ENV: "development", SESSION_SECRET: "" });
   const db = await createTestDb();
-  const { shop, empty } = await fill(db);
+  const { shop, empty, one } = await fill(db);
   const database = await serve(db.$client, DB_PORT);
   const site = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "-p", String(WEB_PORT)], {
     env: {
@@ -58,6 +59,13 @@ async function main() {
       { name: "to-check", path: "/app/entries?month=all&status=check", userId: shop.userId },
       { name: "nothing-found", path: "/app/entries?q=ไม่มีแน่นอน", userId: shop.userId },
       { name: "empty-month", path: "/app/entries?month=2020-01", userId: shop.userId },
+      { name: "entry-photo", path: `/app/entries/${one.photo}`, userId: shop.userId },
+      { name: "entry-foreign", path: `/app/entries/${one.foreign}`, userId: shop.userId },
+      { name: "entry-typed", path: `/app/entries/${one.typed}?back=month%3Dall`, userId: shop.userId },
+      { name: "entry-tax", path: `/app/entries/${one.tax}`, userId: shop.userId },
+      { name: "entry-pdf", path: `/app/entries/${one.pdf}`, userId: shop.userId },
+      { name: "entry-deleted", path: `/app/entries/${one.deleted}`, userId: shop.userId },
+      { name: "entry-of-nobody", path: `/app/entries/${crypto.randomUUID()}`, userId: shop.userId },
       { name: "new-customer", path: "/app/entries", userId: empty.userId },
     ];
     // One after the other: the first visit to a page builds it.
@@ -75,9 +83,9 @@ async function main() {
         }
         await page.goto(SITE + path, { waitUntil: "networkidle" });
         problems.push(...(await problemsOf(page)).map((problem) => `${name} (${size}): ${problem}`));
-        await page.screenshot({ path: `${PICTURES}/${name}-${size}.png` });
+        await page.screenshot({ path: `${PICTURES}/${name}-${size}.png`, fullPage: name.startsWith("entry-") });
       }
-      if (size === "phone") problems.push(...(await walkThroughList(page, shop.userId)));
+      if (size === "phone") problems.push(...(await walkThroughList(page, shop.userId)), ...(await correctEntry(page, shop.userId, one.tax)));
       await page.close();
     }
   } finally {
@@ -86,7 +94,7 @@ async function main() {
       execFileSync("taskkill", ["/T", "/F", "/PID", String(site.pid)], { stdio: "ignore" });
     } else site.kill();
     await database.stop();
-    await folderFiles(FILES).remove([picturePath(shop.businessId)]);
+    await folderFiles(FILES).remove(["jpg", "pdf"].map((type) => filePath(shop.businessId, type)));
   }
   problems.push(...log.split("\n").filter((line) => /⨯|Error:/.test(line)));
   // The first line says what is wrong, the others only where React was.
@@ -102,7 +110,7 @@ const problemsOf = (page: Page) =>
     const { scrollWidth, clientWidth } = document.documentElement;
     if (scrollWidth > clientWidth) found.push(`scrolls sideways (${scrollWidth} > ${clientWidth})`);
     if (document.querySelectorAll("h1").length !== 1) found.push("does not have exactly one <h1>");
-    for (const element of document.querySelectorAll("main a, main button, main select, main input, nav a")) {
+    for (const element of document.querySelectorAll("main a, main button, main select, main input:not([type=radio]), main label:has([type=radio]), nav a")) {
       const { width, height } = element.getBoundingClientRect();
       const isInText = element.matches("p a, label a");
       if (width > 0 && height < 44 && !isInText) {
@@ -141,7 +149,40 @@ async function walkThroughList(page: Page, userId: string): Promise<string[]> {
   return problems;
 }
 
-const picturePath = (businessId: string) => `${businessId}/check.jpg`;
+/** Corrects a bill, sees the warning about its sum, confirms, deletes and takes that back. */
+async function correctEntry(page: Page, userId: string, id: string): Promise<string[]> {
+  const problems: string[] = [];
+  const expectText = async (text: string) => {
+    await page.getByText(text).first().waitFor({ timeout: 8000 }).catch(() => problems.push(`correcting: no "${text}"`));
+  };
+  const { name, value } = await sessionCookie({ userId });
+  await page.context().addCookies([{ name, value, url: SITE, httpOnly: true }]);
+  await page.goto(`${SITE}/app/entries/${id}`, { waitUntil: "networkidle" });
+  await page.getByLabel("ยอดชำระ").fill("สองร้อย");
+  await page.getByRole("button", { name: "บันทึก" }).click();
+  await expectText("ใส่เป็นตัวเลข");
+  await page.getByLabel("ยอดชำระ").fill("1284");
+  await page.getByLabel("VAT").fill("48");
+  await page.getByRole("button", { name: "บันทึก" }).click();
+  await expectText("บันทึกแล้ว");
+  await expectText("บวกแล้วต่างจากยอดชำระ 36.00 บาท");
+  if ((await page.getByLabel("ยอดชำระ").inputValue()) !== "1,284.00") problems.push("correcting: the amount is not shown as saved");
+  await page.screenshot({ path: `${PICTURES}/entry-corrected-phone.png`, fullPage: true });
+  await page.getByText("รายรับ", { exact: true }).click();
+  if ((await page.getByLabel("หมวด").locator("option", { hasText: "ขายสินค้า" }).count()) !== 1) problems.push("correcting: no categories of income");
+  await page.getByText("รายจ่าย", { exact: true }).click();
+  await page.getByRole("button", { name: "ถูกต้องแล้ว" }).click();
+  await expectText("ไม่มีอะไรต้องตรวจ");
+  await page.getByRole("button", { name: "ลบรายการนี้" }).click();
+  await expectText("เลิกทำ");
+  await page.screenshot({ path: `${PICTURES}/entries-deleted-phone.png` });
+  await page.getByRole("button", { name: "เลิกทำ" }).click();
+  await page.waitForURL((url) => !url.search.includes("deleted"), { timeout: 8000 }).catch(() => problems.push("undo: still at the old address"));
+  await expectText("เมฆขาวซัพพลาย");
+  return problems;
+}
+
+const filePath = (businessId: string, type: string) => `${businessId}/check.${type}`;
 
 /** A shop with 60 entries of every kind, and one that has just signed up. */
 async function fill(db: Awaited<ReturnType<typeof createTestDb>>) {
@@ -163,11 +204,18 @@ async function fill(db: Awaited<ReturnType<typeof createTestDb>>) {
   const drawing = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800"><rect width="600" height="800" fill="#7c5a3c"/>
     <rect x="110" y="70" width="380" height="660" fill="#fdfdf8"/>${Array.from({ length: 12 }, (_, i) => `<rect x="150" y="${130 + i * 45}" width="${i % 3 ? 300 : 180}" height="12" fill="#555"/>`).join("")}</svg>`;
   const bytes = new Uint8Array(await sharp(Buffer.from(drawing)).jpeg().toBuffer());
-  await folderFiles(FILES).put(picturePath(businessId), bytes, "image/jpeg");
-  const [file] = await db
-    .insert(schema.files)
-    .values({ businessId, storagePath: picturePath(businessId), sha256: "0".repeat(64), mediaType: "image/jpeg", sizeBytes: bytes.length })
-    .returning();
+  const document = await PDFDocument.create();
+  document.addPage([420, 595]).drawText("Invoice 1,284.00", { x: 60, y: 500 });
+  const keep = async (type: string, mediaType: string, content: Uint8Array) => {
+    await folderFiles(FILES).put(filePath(businessId, type), content, mediaType);
+    const [file] = await db
+      .insert(schema.files)
+      .values({ businessId, storagePath: filePath(businessId, type), sha256: type.padEnd(64, "0"), mediaType, sizeBytes: content.length })
+      .returning();
+    return file;
+  };
+  const file = await keep("jpg", "image/jpeg", bytes);
+  const pdf = await keep("pdf", "application/pdf", await document.save());
 
   const today = todayInBangkok();
   const old = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
@@ -175,18 +223,23 @@ async function fill(db: Awaited<ReturnType<typeof createTestDb>>) {
   const add = (change: Parameters<typeof addTransaction>[2]) =>
     addTransaction(db, shop, { createdAt: old, docDate: today, ...change });
   const income = { direction: "income", categoryId: categoryId("ขายสินค้า") } as const;
-  await add({ ...income, description: "ขายหน้าร้าน", total: 642000 });
+  const typed = await add({ ...income, description: "ขายหน้าร้าน", total: 642000 });
   await add({ description: "ค่าน้ำแข็ง", total: 8000 });
   await add({ ...bill, vendorName: "ร้านวัสดุ ช่างเมฆ", description: "ถุงกระดาษ", total: 51300 });
-  await add({ ...bill, vendorName: "เจ๊หมวยผักสด", description: "ผักรวม", total: 61600, status: "needs_review", doubts: [{ field: "total", why: "unclear" }, { field: "docDate", why: "unclear" }] });
-  await add({ ...bill, vendorName: "Bluebird Hosting", description: "Cloud server", total: null, status: "incomplete", currency: "USD", originalTotalText: "24.00", doubts: [{ field: "currency", why: "foreign_currency" }] });
+  const photo = await add({ ...bill, vendorName: "เจ๊หมวยผักสด", description: "ผักรวม", total: 61600, status: "needs_review", doubts: [{ field: "total", why: "unclear" }, { field: "docDate", why: "unclear" }] });
+  const foreign = await add({ ...bill, vendorName: "Bluebird Hosting", description: "Cloud server", total: null, status: "incomplete", currency: "USD", originalTotalText: "24.00", doubts: [{ field: "currency", why: "foreign_currency" }] });
   await add({ kind: "invoice", vendorName: "บริษัท ชื่อยาวมากเพื่อดูว่าหน้าจอเล็กตัดบรรทัดได้ถูกต้องหรือไม่ จำกัด (มหาชน) สาขาที่ 00012", description: "ค่าเช่า", categoryId: categoryId("ค่าเช่า"), total: 1234567890, paid: false });
   // Sent just now, but the bill is an old one.
   await add({ ...bill, vendorName: "ร้านป้าแจ๋ว", description: "กับข้าว", total: 63900, docDate: "2026-05-14", createdAt: new Date() });
   for (let i = 0; i < 53; i++) {
     await add({ docDate: addDays(today, -i), description: i % 2 ? "ผักและเนื้อ" : "ค่าเช่าแผง", categoryId: categoryId(i % 2 ? "วัตถุดิบ/สินค้าเพื่อขาย" : "ค่าเช่า"), total: 10_000 + i * 725 });
   }
-  return { shop, empty };
+  const taxInvoice = { ...bill, kind: "tax_invoice", hasTaxInvoice: true, vendorName: "บริษัท เมฆขาวซัพพลาย จำกัด", description: "กล่องและถุง", vendorTaxId: "0105561234560", docNumber: "IV6987-9636", subtotal: 120000, vat: 8400, total: 128400 } as const;
+  const tax = await add({ ...taxInvoice, status: "needs_review", doubts: [{ field: "docNumber", why: "unclear" }] });
+  const asPdf = await add({ ...taxInvoice, fileId: pdf.id });
+  const deleted = await add({ ...taxInvoice, description: "ซื้อซ้ำ", deletedAt: new Date() });
+  const one = { typed: typed.id, photo: photo.id, foreign: foreign.id, tax: tax.id, pdf: asPdf.id, deleted: deleted.id };
+  return { shop, empty, one };
 }
 
 main().catch((error) => {

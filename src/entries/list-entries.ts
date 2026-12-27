@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gte, isNull, like, not, or, type SQL, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, isNull, not, or, type SQL, sql } from "drizzle-orm";
 import type { Direction } from "@/bill/check-bill";
 import { categories, files, transactions } from "@/db/schema";
 import type { Tx } from "@/db/scope";
@@ -112,14 +112,4 @@ export async function newElsewhere(
     .orderBy(desc(transactions.createdAt), desc(transactions.id))
     .limit(MOST_NEW);
   return found.map(toView);
-}
-
-/** Where the picture of an entry is stored. Null when it has none, or is not theirs. */
-export async function pictureOf(tx: Tx, entryId: string) {
-  const [file] = await tx
-    .select({ path: files.storagePath, mediaType: files.mediaType })
-    .from(transactions)
-    .innerJoin(files, eq(files.id, transactions.fileId))
-    .where(and(eq(transactions.id, entryId), like(files.mediaType, "image/%")));
-  return file ?? null;
 }

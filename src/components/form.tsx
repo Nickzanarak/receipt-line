@@ -1,7 +1,8 @@
 import type { ComponentProps, ReactNode } from "react";
 
 // The margin keeps the label in view when the page jumps to a field.
-const BOX = "mt-1 w-full scroll-mt-24 rounded-control border border-field bg-card px-3 py-2 text-base";
+export const BOX =
+  "mt-1 min-h-12 w-full min-w-0 scroll-mt-24 rounded-control border border-field bg-card px-3 py-2 text-base";
 
 /** Text under a field that says what is wrong with it. */
 export function Problem({ id, children }: { id?: string; children?: ReactNode }) {
@@ -13,15 +14,34 @@ export function Problem({ id, children }: { id?: string; children?: ReactNode })
   );
 }
 
+/** A field, marked when a person should compare it with the bill. */
+export function FieldBox({ check, children }: { check?: string; children: ReactNode }) {
+  if (!check) return <div className="min-w-0">{children}</div>;
+  return (
+    <div className="-mx-2 min-w-0 rounded-control bg-check-paper px-2 py-2">
+      {children}
+      <p className="mt-1 text-sm font-semibold text-check">{check}</p>
+    </div>
+  );
+}
+
 export function TextField({
   label,
   hint,
+  check,
   problem,
   name,
   ...input
-}: { label: string; hint?: string; problem?: string; name: string } & ComponentProps<"input">) {
+}: {
+  label: string;
+  hint?: string;
+  /** What to compare with the bill. */
+  check?: string;
+  problem?: string;
+  name: string;
+} & ComponentProps<"input">) {
   return (
-    <div>
+    <FieldBox check={check}>
       <label htmlFor={name} className="font-medium">
         {label}
       </label>
@@ -39,7 +59,7 @@ export function TextField({
         {...input}
       />
       <Problem id={`${name}-problem`}>{problem}</Problem>
-    </div>
+    </FieldBox>
   );
 }
 

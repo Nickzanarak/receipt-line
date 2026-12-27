@@ -29,6 +29,10 @@ export function readFilter(
   };
 }
 
+/** The list somebody came from, as the part of its address after the question mark. */
+export const readBack = (back: string, today: IsoDate): ListFilter =>
+  readFilter(Object.fromEntries(new URLSearchParams(back)), today);
+
 /** The address of the same list with something else chosen. */
 export function filterLink(filter: ListFilter, change: Partial<ListFilter>): string {
   const isOther = Object.keys(change).length > 0;

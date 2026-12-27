@@ -1,6 +1,6 @@
 import { and, asc, eq, isNull } from "drizzle-orm";
 import type { Actor } from "@/auth/actor";
-import { categories, transactions } from "@/db/schema";
+import { categories, files, transactions } from "@/db/schema";
 import type { Tx } from "@/db/scope";
 
 export type EntryRow = typeof transactions.$inferSelect;
@@ -45,6 +45,50 @@ export function toView({ entry, category }: { entry: EntryRow; category: string 
 export async function getEntry(tx: Tx, id: string): Promise<EntryView | null> {
   const [row] = await views(tx).where(eq(transactions.id, id));
   return row ? toView(row) : null;
+}
+
+/** All that the page of an entry shows. */
+export type FullEntry = EntryView &
+  Pick<
+    EntryRow,
+    | "vendorTaxId"
+    | "branch"
+    | "subtotal"
+    | "discount"
+    | "wht"
+    | "hasTaxInvoice"
+    | "createdAt"
+    | "updatedAt"
+    | "deletedAt"
+  > & { file: { id: string; mediaType: string } | null };
+
+/** Null when it does not exist, was deleted for good, or is not theirs. */
+export async function getFullEntry(tx: Tx, id: string): Promise<FullEntry | null> {
+  const [row] = await tx
+    .select({
+      entry: transactions,
+      category: categories.name,
+      file: { id: files.id, mediaType: files.mediaType },
+    })
+    .from(transactions)
+    .innerJoin(categories, eq(categories.id, transactions.categoryId))
+    .leftJoin(files, eq(files.id, transactions.fileId))
+    .where(eq(transactions.id, id));
+  if (!row) return null;
+  const { vendorTaxId, branch, subtotal, discount, wht, hasTaxInvoice } = row.entry;
+  const { createdAt, updatedAt, deletedAt } = row.entry;
+  const more = { vendorTaxId, branch, subtotal, discount, wht, hasTaxInvoice, createdAt, updatedAt, deletedAt };
+  return { ...toView(row), ...more, file: row.file };
+}
+
+/** Where the file of an entry is stored. Null when it has none, or is not theirs. */
+export async function fileOf(tx: Tx, entryId: string): Promise<{ path: string; mediaType: string } | null> {
+  const [file] = await tx
+    .select({ path: files.storagePath, mediaType: files.mediaType })
+    .from(transactions)
+    .innerJoin(files, eq(files.id, transactions.fileId))
+    .where(eq(transactions.id, entryId));
+  return file ?? null;
 }
 
 /** What was made out of one chat message, in the order in which it was written. */

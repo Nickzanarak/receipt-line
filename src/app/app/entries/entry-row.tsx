@@ -4,14 +4,14 @@ import type { ListedEntry } from "@/entries/list-entries";
 import { doubtText } from "@/entries/words";
 import { formatBaht } from "@/lib/money";
 
-/** One line of the list, which opens the entry. */
-export function EntryRow({ entry }: { entry: ListedEntry }) {
+/** One line of the list, which opens the entry. `back` is how to find this list again. */
+export function EntryRow({ entry, back }: { entry: ListedEntry; back: string }) {
   const { id, direction, vendorName, description, total, paid, picture } = entry;
   const sign = direction === "income" ? "+" : "−";
   return (
     <li>
       <Link
-        href={`/app/entries/${id}`}
+        href={`/app/entries/${id}?${new URLSearchParams({ back })}`}
         prefetch={false}
         className="grid min-h-18 grid-cols-[3.25rem_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5"
       >

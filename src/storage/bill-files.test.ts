@@ -71,11 +71,28 @@ describe("bills at Supabase", () => {
     expect(JSON.parse(String(sent[0].body))).toEqual({ prefixes: [PATH] });
   });
 
+  test("are looked at through an address that ends", async () => {
+    const { sent, files } = storage({ status: 200, body: `{"signedURL":"/object/sign/bills/${PATH}?token=t"}` });
+    expect(await files.link(PATH, 300)).toBe(`https://project.supabase.co/storage/v1/object/sign/bills/${PATH}?token=t`);
+    expect(JSON.parse(String(sent[0].body))).toEqual({ expiresIn: 300 });
+  });
+
+  test("are sent to an address for this one file, also a second time", async () => {
+    const { sent, files } = storage({ status: 200, body: `{"url":"/object/upload/sign/bills/${PATH}?token=t"}` });
+    expect(await files.uploadLink(PATH)).toBe(
+      `https://project.supabase.co/storage/v1/object/upload/sign/bills/${PATH}?token=t`,
+    );
+    expect(sent[0].headers.get("x-upsert")).toBe("true");
+  });
+
   test("tell only the status when something fails", async () => {
-    for (const run of ["put", "get", "remove"] as const) {
+    for (const run of ["put", "get", "remove", "link", "uploadLink"] as const) {
       const { files } = storage({ status: 500, body: '{"message":"secret detail"}' });
       const result =
-        run === "put" ? files.put(PATH, bytes, "image/jpeg") : run === "get" ? files.get(PATH) : files.remove([PATH]);
+        run === "put" ? files.put(PATH, bytes, "image/jpeg")
+        : run === "remove" ? files.remove([PATH])
+        : run === "link" ? files.link(PATH, 300)
+        : files[run](PATH);
       await expect(result).rejects.toMatchObject({ name: "StorageFailed", code: "status 500" });
       await expect(result).rejects.not.toThrow("secret detail");
     }

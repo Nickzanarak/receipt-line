@@ -3,7 +3,7 @@ import type { z } from "zod";
 import { isLocal } from "@/lib/env";
 
 /** What we signed it for, so that one kind of cookie cannot be used as another. */
-type Purpose = "session" | "line-login";
+type Purpose = "session" | "line-login" | "local-file";
 
 function secret(): Uint8Array {
   const value = process.env.SESSION_SECRET;

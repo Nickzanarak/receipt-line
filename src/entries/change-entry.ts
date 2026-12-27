@@ -145,7 +145,7 @@ export async function entryByShortName(tx: Tx, { businessId }: Who, start: strin
 }
 
 /** Two changes at the same time wait for each other, so none is based on old values. */
-async function lock(tx: Tx, { businessId }: Who, id: string): Promise<EntryRow | null> {
+export async function lock(tx: Tx, { businessId }: Who, id: string): Promise<EntryRow | null> {
   const [row] = await tx
     .select()
     .from(transactions)
@@ -187,9 +187,14 @@ const FIELDS = [
   "direction",
   "docDate",
   "vendorName",
+  "vendorTaxId",
+  "branch",
   "description",
   "docNumber",
   "subtotal",
+  "discount",
+  "vat",
+  "wht",
   "total",
   "currency",
   "paid",

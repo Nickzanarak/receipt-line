@@ -1,6 +1,7 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve, sep } from "node:path";
 import { StorageClient } from "@supabase/storage-js";
+import { signed } from "@/auth/signed";
 import { type Env, isLocal } from "@/lib/env";
 
 export const BUCKET = "bills";
@@ -18,6 +19,10 @@ export interface BillFiles {
   get(path: string): Promise<Uint8Array | null>;
   /** Does not mind paths that are gone already. */
   remove(paths: string[]): Promise<void>;
+  /** An address at which anybody can look at this file, for so many seconds. */
+  link(path: string, seconds: number): Promise<string>;
+  /** An address to which a browser can send this one file, with PUT. It works for two hours. */
+  uploadLink(path: string): Promise<string>;
 }
 
 /** The storage failed. Says how, but not which bill. */
@@ -65,6 +70,16 @@ export function supabaseFiles(login: { url: string; key: string }, fetcher?: typ
       const { error } = await bucket.remove(paths);
       if (error) throw new StorageFailed("remove a file", (error as Failure).status);
     },
+    async link(path, seconds) {
+      const { data, error } = await bucket.createSignedUrl(path, seconds);
+      if (error) throw new StorageFailed("show a file", (error as Failure).status);
+      return data.signedUrl;
+    },
+    async uploadLink(path) {
+      const { data, error } = await bucket.createSignedUploadUrl(path, { upsert: true });
+      if (error) throw new StorageFailed("take a file", (error as Failure).status);
+      return data.signedUrl;
+    },
   };
 }
 
@@ -93,5 +108,16 @@ export function folderFiles(folder: string): BillFiles {
     async remove(paths) {
       await Promise.all(paths.map((path) => rm(place(path), { force: true })));
     },
+    link: (path, seconds) => localLink({ path, may: "read" }, seconds),
+    uploadLink: (path) => localLink({ path, may: "write" }, 2 * 60 * 60),
   };
 }
+
+/** What an address of our own stands for while developing. The storage does this online. */
+export interface LocalFile {
+  path: string;
+  may: "read" | "write";
+}
+
+const localLink = async (file: LocalFile, seconds: number) =>
+  `/api/local-files/${await signed("local-file", file, seconds)}`;

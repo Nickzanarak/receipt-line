@@ -1,5 +1,6 @@
 import { type Doubt, highestVat, isClose, vatAgrees } from "@/bill/check-bill";
 import type { EntryRow } from "@/entries/entry";
+import type { Satang } from "@/lib/money";
 
 export type Changeable = Pick<
   EntryRow,
@@ -8,6 +9,8 @@ export type Changeable = Pick<
   | "kind"
   | "docDate"
   | "vendorName"
+  | "vendorTaxId"
+  | "branch"
   | "description"
   | "docNumber"
   | "subtotal"
@@ -20,9 +23,22 @@ export type Changeable = Pick<
   | "doubts"
 >;
 
-/** What a customer can correct in the chat. The category is a name. */
+const OTHER_AMOUNTS = ["subtotal", "discount", "vat", "wht"] as const;
+
+/** What a customer can correct. The category is a name. */
 export type Change = Partial<
-  Pick<Changeable, "direction" | "docDate" | "vendorName" | "description" | "docNumber" | "paid"> & {
+  Pick<
+    Changeable,
+    | "direction"
+    | "docDate"
+    | "vendorName"
+    | "vendorTaxId"
+    | "branch"
+    | "description"
+    | "docNumber"
+    | "paid"
+    | (typeof OTHER_AMOUNTS)[number]
+  > & {
     total: number;
     category: string;
   }
@@ -35,16 +51,32 @@ export function applyChange<T extends Changeable>(entry: T, change: Omit<Change,
   let doubts = entry.doubts.filter(({ field }) => !settled.includes(field));
   const next = { ...entry, ...change };
 
-  if (change.total !== undefined) {
-    next.currency = "THB";
-    const { subtotal, vatIsRight } = compare(next, change.total);
-    next.subtotal = subtotal;
-    // These two compared the VAT with the total from before.
+  if (change.total !== undefined) next.currency = "THB";
+  const hasOthers = OTHER_AMOUNTS.some((name) => change[name] !== undefined);
+  if (next.total !== null && (change.total !== undefined || hasOthers)) {
+    const compared = compare(next, next.total);
+    // Whoever gives the other amounts too does not want one of them worked out.
+    if (!hasOthers) next.subtotal = compared.subtotal;
+    const vatIsRight = hasOthers && next.subtotal !== null ? gapOf(next) === 0 : compared.vatIsRight;
+    // These two compared the amounts from before.
     doubts = doubts.filter(({ why }) => why !== "sum_mismatch" && why !== "too_large");
     if (!vatIsRight && !doubts.some(({ field }) => field === "vat")) doubts.push({ field: "vat", why: "sum_mismatch" } satisfies Doubt);
   }
   const status = next.total === null ? "incomplete" : doubts.length > 0 ? "needs_review" : "saved";
   return { ...next, doubts, status };
+}
+
+/** How far the other amounts are from the total. 0 when that is only rounding, or not known. */
+export function gapOf({
+  subtotal,
+  discount,
+  vat,
+  wht,
+  total,
+}: Pick<Changeable, "total" | (typeof OTHER_AMOUNTS)[number]>): Satang {
+  if (subtotal === null || total === null) return 0;
+  const sum = subtotal - (discount ?? 0) + (vat ?? 0) - (wht ?? 0);
+  return isClose(sum, total) ? 0 : sum - total;
 }
 
 /** Whether the other amounts of the bill still agree with this total. */

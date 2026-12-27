@@ -1,8 +1,10 @@
 import Link from "next/link";
+import { z } from "zod";
 import { connection } from "next/server";
 import { type ReactNode, Suspense } from "react";
 import { FilterForm } from "@/app/app/entries/filter-form";
 import { filterLink, MOST, readFilter, STEP } from "@/app/app/entries/filters";
+import { restoreFromList } from "@/app/app/entries/[id]/actions";
 import { EntryRow } from "@/app/app/entries/entry-row";
 import { requireActor } from "@/auth/current";
 import { LeftIcon, RightIcon, SearchIcon } from "@/components/icons";
@@ -10,6 +12,7 @@ import { Notice } from "@/components/notice";
 import { getDb } from "@/db/client";
 import { withScope } from "@/db/scope";
 import { type Category, categoriesOf } from "@/entries/categories";
+import { getEntry } from "@/entries/entry";
 import {
   type ListedEntry,
   type ListFilter,
@@ -55,14 +58,17 @@ async function Entries({ searchParams }: Pick<PageProps<"/app/entries">, "search
   const filter = readFilter(params, today);
   const { userId, businessId } = await requireActor(filterLink(filter, {}));
   const { month } = filter;
+  const back = filterLink(filter, {}).split("?")[1];
+  const deletedId = z.uuid().safeParse(params.deleted).data;
   const isNarrow = Boolean(filter.words || filter.direction || filter.categoryId || filter.status);
   // Somebody who looks at an older month does not wonder where today's bill went.
   const mayMissSome = month === today.slice(0, 7) && !isNarrow;
 
-  const { found, months, categories, totals, elsewhere } = await withScope(
+  const { deleted, found, months, categories, totals, elsewhere } = await withScope(
     getDb(),
     { userId },
     async (tx) => ({
+      deleted: deletedId ? await getEntry(tx, deletedId) : null,
       found: await listEntries(tx, businessId, filter),
       months: await monthsWithEntries(tx, businessId),
       categories: await categoriesOf(tx, businessId),
@@ -77,6 +83,16 @@ async function Entries({ searchParams }: Pick<PageProps<"/app/entries">, "search
         <h1 className="text-2xl font-bold">รายการ</h1>
         {month !== "all" && <MonthSteps filter={filter} month={month} />}
       </div>
+      {deleted?.deleted && (
+        <Notice role="status" className="mt-2 flex items-center justify-between gap-3">
+          <span className="min-w-0 break-words">ลบ “{deleted.vendorName ?? deleted.description}” แล้ว</span>
+          <form action={restoreFromList.bind(null, deleted.id, back)} className="shrink-0">
+            <button type="submit" className="min-h-11 px-2 font-bold underline">
+              เลิกทำ
+            </button>
+          </form>
+        </Notice>
+      )}
       <div className="mt-2 grid gap-3">
         <Search filter={filter} months={months} categories={categories} />
         <Chips filter={filter} toCheck={totals?.toCheck} unpaid={totals?.unpaid} />
@@ -115,7 +131,7 @@ async function Entries({ searchParams }: Pick<PageProps<"/app/entries">, "search
             <Sum label="เงินเข้า" value={formatBaht(found.income)} />
             <Sum label="เงินออก" value={formatBaht(found.expense)} />
           </dl>
-          <Days {...found} withYear={month === "all"} />
+          <Days {...found} withYear={month === "all"} back={back} />
           <More filter={filter} count={found.count} />
         </>
       )}
@@ -249,7 +265,14 @@ const Sum = ({ label, value }: { label: string; value: string }) => (
   </div>
 );
 
-function Days({ entries, count, withYear }: { entries: ListedEntry[]; count: number; withYear: boolean }) {
+interface DaysProps {
+  entries: ListedEntry[];
+  count: number;
+  withYear: boolean;
+  back: string;
+}
+
+function Days({ entries, count, withYear, back }: DaysProps) {
   const days = Map.groupBy(entries, (entry) => entry.docDate);
   const last = entries.at(-1)?.docDate;
   return (
@@ -265,7 +288,7 @@ function Days({ entries, count, withYear }: { entries: ListedEntry[]; count: num
             </h2>
             <ul className="divide-y divide-line overflow-hidden rounded-card bg-card">
               {ofDay.map((entry) => (
-                <EntryRow key={entry.id} entry={entry} />
+                <EntryRow key={entry.id} entry={entry} back={back} />
               ))}
             </ul>
           </section>
