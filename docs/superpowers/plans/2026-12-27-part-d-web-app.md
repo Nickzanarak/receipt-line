@@ -65,7 +65,7 @@
 
 ### Task 1: The look (D1)
 
-**Files:** Create `docs/design/web-looks.html`; after the choice modify `src/app/globals.css`, `src/app/layout.tsx`, `src/components/form.tsx`, `src/app/(auth)/layout.tsx`.
+**Files:** The mock-ups are `private/web-looks/` (outside Git: they hold pictures of the invented bills). After the choice modify `src/app/globals.css`, `src/app/layout.tsx`, `src/components/form.tsx`, `src/app/(auth)/layout.tsx`.
 
 **Produces:** colour, type and spacing tokens as Tailwind `@theme` variables: `--color-paper`, `--color-ink`, `--color-quiet`, `--color-line`, `--color-brand`, `--color-income`, `--color-expense`, `--color-check`, `--font-body`, `--font-figures`.
 
