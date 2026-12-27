@@ -38,6 +38,9 @@ export type ReadResult =
       detail: string | null;
     };
 
+/** The same with the AI already chosen. */
+export type ReadBill = (bytes: Uint8Array, ctx: ReadContext) => Promise<ReadResult>;
+
 /** Reads one uploaded bill from start to finish: file, AI, then our own checks. */
 export async function readBill(
   bytes: Uint8Array,

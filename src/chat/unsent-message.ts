@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import type { Actor } from "@/auth/actor";
 import { cardOf } from "@/chat/actions";
-import { billFileId } from "@/chat/file-id";
+import { billFileId } from "@/entries/file-id";
 import type { ChatDeps } from "@/chat/handle";
 import { withdraw } from "@/chat/queue";
 import type { Answer, Incoming } from "@/chat/types";

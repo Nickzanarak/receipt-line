@@ -1,4 +1,4 @@
-import { and, countDistinct, desc, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, countDistinct, desc, eq, gt, isNull, ne, sql } from "drizzle-orm";
 import type { Direction } from "@/bill/check-bill";
 import { aiUsage, transactions } from "@/db/schema";
 import type { Tx } from "@/db/scope";
@@ -74,7 +74,7 @@ export async function usualCategory(
   return category && category.name !== OTHER ? category : null;
 }
 
-/** Whether this person has typed as much in the last hour as nobody does by hand. */
+/** Whether this person has typed as much into the chat in the last hour as nobody does by hand. */
 export async function hasTypedTooMuch(tx: Tx, { userId, businessId }: Who): Promise<boolean> {
   const anHourAgo = sql`now() - interval '1 hour'`;
   const [saved] = await tx
@@ -84,6 +84,8 @@ export async function hasTypedTooMuch(tx: Tx, { userId, businessId }: Who): Prom
       and(
         eq(transactions.businessId, businessId),
         eq(transactions.createdBy, userId),
+        // On the web no AI reads along, so typing there costs nothing.
+        ne(transactions.sourceChannel, "web"),
         isNull(transactions.kind),
         isNull(transactions.fileId),
         gt(transactions.createdAt, anHourAgo),

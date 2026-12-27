@@ -1,5 +1,7 @@
 import type { Change } from "@/entries/apply-change";
+import { OTHER } from "@/entries/categories";
 import type { FullEntry } from "@/entries/entry";
+import type { Typed } from "@/entries/save-typed";
 import { formatBaht, parseTypedBaht, type Satang } from "@/lib/money";
 import { isValidThaiTaxId, normalizeTaxId } from "@/lib/tax-id";
 import type { IsoDate } from "@/lib/thai-date";
@@ -34,6 +36,25 @@ export function formValues(entry: Shown): Values {
     wht: amountText(entry.wht),
   };
 }
+
+/** The form for something new: money out, today, paid. */
+export const blankValues = (today: IsoDate): Values =>
+  formValues({
+    direction: "expense",
+    total: null,
+    docDate: today,
+    vendorName: null,
+    category: OTHER,
+    description: "",
+    paid: true,
+    vendorTaxId: null,
+    branch: null,
+    docNumber: null,
+    subtotal: null,
+    discount: null,
+    vat: null,
+    wht: null,
+  });
 
 type Read = { value: unknown } | { problem: string };
 const ok = (value: unknown): Read => ({ value });
@@ -100,14 +121,19 @@ const differs = (from: string[], a: Values, b: Values) => from.some((field) => a
  * What the person changed. A field that still says what the page had put there
  * is left out, so a misread number does not keep them from correcting the shop.
  */
-export function readEntryForm(
-  values: Values,
-  before: Values,
-): { ok: true; change: Change } | { ok: false; fields: Record<string, string> } {
+export const readEntryForm = (values: Values, before: Values): ReadForm<Change> =>
+  readFields(values, (from) => differs(from, values, before));
+
+/** All that was typed for a new entry. */
+export const readNewEntry = (values: Values) => readFields(values, () => true) as ReadForm<Typed>;
+
+type ReadForm<T> = { ok: true; change: T } | { ok: false; fields: Record<string, string> };
+
+function readFields(values: Values, isWanted: (from: string[]) => boolean): ReadForm<Change> {
   const change: Record<string, unknown> = {};
   const fields: Record<string, string> = {};
   for (const { name, from, read } of FIELDS) {
-    if (!differs(from, values, before)) continue;
+    if (!isWanted(from)) continue;
     const result = read(from.map((field) => values[field] ?? ""));
     if ("problem" in result) fields[name] = result.problem;
     else change[name] = result.value;

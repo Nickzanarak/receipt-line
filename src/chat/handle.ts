@@ -1,7 +1,6 @@
 import { type Actor, actorOf } from "@/auth/actor";
 import type { NoteReader } from "@/bill/note-reader";
-import type { ReadResult } from "@/bill/read-bill";
-import type { ReadContext } from "@/bill/types";
+import type { ReadBill } from "@/bill/read-bill";
 import { handleBill } from "@/chat/bill-message";
 import { handleButton } from "@/chat/button";
 import { handleText } from "@/chat/text-message";
@@ -17,7 +16,7 @@ export interface ChatDeps {
   db: Db;
   channel: ChatChannel;
   files: BillFiles;
-  readBill(bytes: Uint8Array, ctx: ReadContext): Promise<ReadResult>;
+  readBill: ReadBill;
   readNote: NoteReader["read"];
   /** The address that opens a page of our site from the chat, logged in. */
   webLink(path: string): string;

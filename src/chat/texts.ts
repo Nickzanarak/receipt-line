@@ -1,4 +1,4 @@
-import type { FailReason } from "@/bill/read-bill";
+import type { NotSaved } from "@/entries/take-bill";
 import type { Answer } from "@/chat/types";
 import type { MonthTotals } from "@/entries/month";
 import { formatBaht } from "@/lib/money";
@@ -86,7 +86,7 @@ export const tooManyUseless = (count: number): Answer =>
   );
 
 /** Why nothing was saved, and what to do about it. */
-export const NOT_SAVED: Record<Exclude<FailReason, "ai_unavailable" | "ai_could_not_read">, Answer> = {
+export const NOT_SAVED: Record<NotSaved, Answer> = {
   not_financial: text("รูปนี้ไม่ใช่บิลหรือสลิป จึงไม่ได้บันทึก\nถ้าอยากจดเอง พิมพ์ได้เลย เช่น กาแฟ 65"),
   multiple_documents: text("เห็นบิลหลายใบในรูปเดียว จึงยังไม่ได้บันทึก\nช่วยถ่ายแยกทีละใบแล้วส่งใหม่"),
   too_large: text("รูปหรือไฟล์นี้ใหญ่เกินไป รับได้ไม่เกิน 10 MB\nลองถ่ายใหม่หรือส่งรูปที่เล็กลง"),

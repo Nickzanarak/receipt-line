@@ -159,6 +159,8 @@ POST /api/uploads        { id: uuid, head: base64 of the first 64 bytes, size, s
 POST /api/uploads/<id>   → { entry, duplicateOf } | { problem: string }
 ```
 
+**As built:** `takeBill` gives `{ kind: "later", reason }` instead of throwing, and the chat throws `TryLater`. It compares the stored file with its fingerprint itself, so a file that is only partly there counts as not there. `limitKept` checks the limits of a file that is kept already. Problems carry `again`, whether sending the same file again can help. The large picture was sent by a browser through a site on this computer into the test storage.
+
 **Decisions:**
 - `takeBill` is today's `handleBill` without its answers. The chat turns `Taken` into cards, the web into lines on the page. All tests of part C pass unchanged.
 - The ID of an upload comes from the browser and becomes `sourceMessageId` with channel `web`, so repeating any step gives the same entry. The file ID is `stableId(businessId, "web", id)`, the path `<businessId>/web/<id>.<ext>`.
@@ -170,8 +172,8 @@ POST /api/uploads/<id>   → { entry, duplicateOf } | { problem: string }
 - The typed form is the form of Task 3, empty, with today's date. Its ID is made when the page opens, so two taps give one entry. Typed entries on the web cost nothing and do not count toward the 60 messages an hour: `hasTypedTooMuch` only counts channel `line`.
 - On phones the button offers camera and gallery (`accept="image/*,application/pdf"`, no `capture`, which would hide the gallery).
 
-- [ ] **Step 1: Failing tests.** `take-bill.test.ts`: each kind of result. `uploads.test.ts`: begin, put, finish gives one entry; finish twice gives the same; a cut-off file is refused and leaves neither row nor file; a renamed `.exe` is refused; 10 MB passes and one byte more does not; a suspended account and a used-up quota are refused at both steps; somebody else's upload ID reaches nothing; the AI down gives an entry without an amount and no quota used; a call from another site gives 403. `save-typed.test.ts`: twice gives one; 60 typed web entries leave the chat open.
-- [ ] **Step 2–4** as in Task 2. In `web:check`: three files at once, one of them broken. Then once against the real storage with an invented 9.9 MB picture, from the test site. Commit `feat: add bills and entries on the web`.
+- [x] **Step 1: Failing tests.** `take-bill.test.ts`: each kind of result. `uploads.test.ts`: begin, put, finish gives one entry; finish twice gives the same; a cut-off file is refused and leaves neither row nor file; a renamed `.exe` is refused; 10 MB passes and one byte more does not; a suspended account and a used-up quota are refused at both steps; somebody else's upload ID reaches nothing; the AI down gives an entry without an amount and no quota used; a call from another site gives 403. `save-typed.test.ts`: twice gives one; 60 typed web entries leave the chat open.
+- [x] **Step 2–4** as in Task 2. In `web:check`: three files at once, one of them broken. Then once against the real storage with an invented 9.9 MB picture, from the test site. Commit `feat: add bills and entries on the web`.
 
 ### Task 5: Overview (D5)
 

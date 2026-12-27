@@ -60,15 +60,17 @@ async function Entries({ searchParams }: Pick<PageProps<"/app/entries">, "search
   const { month } = filter;
   const back = filterLink(filter, {}).split("?")[1];
   const deletedId = z.uuid().safeParse(params.deleted).data;
+  const addedId = z.uuid().safeParse(params.added).data;
   const isNarrow = Boolean(filter.words || filter.direction || filter.categoryId || filter.status);
   // Somebody who looks at an older month does not wonder where today's bill went.
   const mayMissSome = month === today.slice(0, 7) && !isNarrow;
 
-  const { deleted, found, months, categories, totals, elsewhere } = await withScope(
+  const { deleted, added, found, months, categories, totals, elsewhere } = await withScope(
     getDb(),
     { userId },
     async (tx) => ({
       deleted: deletedId ? await getEntry(tx, deletedId) : null,
+      added: addedId ? await getEntry(tx, addedId) : null,
       found: await listEntries(tx, businessId, filter),
       months: await monthsWithEntries(tx, businessId),
       categories: await categoriesOf(tx, businessId),
@@ -83,6 +85,14 @@ async function Entries({ searchParams }: Pick<PageProps<"/app/entries">, "search
         <h1 className="text-2xl font-bold">รายการ</h1>
         {month !== "all" && <MonthSteps filter={filter} month={month} />}
       </div>
+      {added && !added.deleted && (
+        <p role="status" className="mt-2 flex items-center justify-between gap-3 rounded-card rounded-bl-md bg-card px-4 py-1">
+          <span className="min-w-0 break-words">บันทึก “{added.vendorName ?? added.description}” แล้ว</span>
+          <Link href="/app/entries/new#typed" className="flex min-h-11 shrink-0 items-center px-2 font-bold text-brand underline">
+            เพิ่มอีก
+          </Link>
+        </p>
+      )}
       {deleted?.deleted && (
         <Notice role="status" className="mt-2 flex items-center justify-between gap-3">
           <span className="min-w-0 break-words">ลบ “{deleted.vendorName ?? deleted.description}” แล้ว</span>
@@ -359,7 +369,12 @@ function Nothing({
           </Link>
         </>
       ) : (
-        <p>ยังไม่มีรายการ ส่งรูปบิลหรือพิมพ์ เช่น “กาแฟ 65” ในแชท LINE แล้วรายการจะขึ้นที่นี่</p>
+        <>
+          <p>ยังไม่มีรายการ ส่งรูปบิลหรือพิมพ์ เช่น “กาแฟ 65” ในแชท LINE แล้วรายการจะขึ้นที่นี่</p>
+          <Link href="/app/entries/new" className={WAY_OUT}>
+            เพิ่มรายการจากหน้านี้
+          </Link>
+        </>
       )}
     </div>
   );

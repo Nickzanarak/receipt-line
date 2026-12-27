@@ -1,0 +1,62 @@
+import { randomUUID } from "node:crypto";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { limitText } from "@/app/api/uploads/answers";
+import { blankValues } from "@/app/app/entries/[id]/entry-values";
+import { TypedForm } from "@/app/app/entries/new/typed-form";
+import { Upload } from "@/app/app/entries/new/upload";
+import { requireActor } from "@/auth/current";
+import { Notice } from "@/components/notice";
+import { getDb } from "@/db/client";
+import { withScope } from "@/db/scope";
+import { categoriesOf } from "@/entries/categories";
+import { billLimits } from "@/entries/limits";
+import { todayInBangkok } from "@/lib/thai-date";
+
+export const metadata = { title: "เพิ่มรายการ" };
+
+export default function NewEntryPage() {
+  return (
+    <>
+      <h1 className="mb-3 text-2xl font-bold">เพิ่มรายการ</h1>
+      <Suspense fallback={<p role="status">กำลังโหลด…</p>}>
+        <NewEntry />
+      </Suspense>
+    </>
+  );
+}
+
+async function NewEntry() {
+  const { userId, businessId, suspended } = await requireActor("/app/entries/new");
+  await connection();
+  // The frame of the page says why.
+  if (suspended) return null;
+  const today = todayInBangkok();
+  const { limits, categories } = await withScope(getDb(), { userId }, async (tx) => ({
+    limits: await billLimits(tx, businessId),
+    categories: await categoriesOf(tx, businessId),
+  }));
+  const card = "min-w-0 rounded-card bg-card px-4 py-5";
+  return (
+    <div className="grid items-start gap-4 lg:grid-cols-2">
+      <section className={card}>
+        <h2 className="text-lg font-bold">ส่งบิลหรือสลิป</h2>
+        <p className="mt-1 mb-4 text-quiet">
+          รูปหรือ PDF ครั้งละไม่เกิน 10 ไฟล์ ไฟล์ละไม่เกิน 10 MB แล้วระบบอ่านและจดให้ เดือนนี้อ่านได้อีก{" "}
+          {Math.max(0, limits.quota - limits.used).toLocaleString("en")} ใบ
+        </p>
+        {limits.reached && <Notice className="mb-4">{limitText(limits)}</Notice>}
+        <Upload />
+      </section>
+      <section id="typed" className={`${card} scroll-mt-4`}>
+        <h2 className="mb-4 text-lg font-bold">พิมพ์เอง</h2>
+        <TypedForm
+          formId={randomUUID()}
+          values={blankValues(today)}
+          categories={categories.map(({ direction, name }) => ({ direction, name }))}
+          thisYear={Number(today.slice(0, 4))}
+        />
+      </section>
+    </div>
+  );
+}

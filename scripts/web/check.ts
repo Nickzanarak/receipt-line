@@ -1,4 +1,5 @@
 import { execFileSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdir, rm } from "node:fs/promises";
 import { PDFDocument } from "pdf-lib";
 import { type Page, chromium } from "playwright-core";
@@ -25,7 +26,7 @@ async function main() {
   // The site signs with the secret for this computer, so we have to as well.
   Object.assign(process.env, { NODE_ENV: "development", SESSION_SECRET: "" });
   const db = await createTestDb();
-  const { shop, empty, one } = await fill(db);
+  const { shop, empty, one, bill } = await fill(db);
   const database = await serve(db.$client, DB_PORT);
   const site = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "-p", String(WEB_PORT)], {
     env: {
@@ -36,6 +37,9 @@ async function main() {
       SUPABASE_URL: "",
       SUPABASE_SECRET_KEY: "",
       SESSION_SECRET: "",
+      // Without an AI: bills cost nothing here, and are saved without an amount.
+      BILL_MODEL: "",
+      OPENAI_API_KEY: "",
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -66,6 +70,7 @@ async function main() {
       { name: "entry-pdf", path: `/app/entries/${one.pdf}`, userId: shop.userId },
       { name: "entry-deleted", path: `/app/entries/${one.deleted}`, userId: shop.userId },
       { name: "entry-of-nobody", path: `/app/entries/${crypto.randomUUID()}`, userId: shop.userId },
+      { name: "add", path: "/app/entries/new", userId: shop.userId },
       { name: "new-customer", path: "/app/entries", userId: empty.userId },
     ];
     // One after the other: the first visit to a page builds it.
@@ -83,9 +88,13 @@ async function main() {
         }
         await page.goto(SITE + path, { waitUntil: "networkidle" });
         problems.push(...(await problemsOf(page)).map((problem) => `${name} (${size}): ${problem}`));
-        await page.screenshot({ path: `${PICTURES}/${name}-${size}.png`, fullPage: name.startsWith("entry-") });
+        await page.screenshot({ path: `${PICTURES}/${name}-${size}.png`, fullPage: /^(entry-|add)/.test(name) });
       }
-      if (size === "phone") problems.push(...(await walkThroughList(page, shop.userId)), ...(await correctEntry(page, shop.userId, one.tax)));
+      if (size === "phone") {
+        problems.push(...(await walkThroughList(page, shop.userId)));
+        problems.push(...(await correctEntry(page, shop.userId, one.tax)));
+        problems.push(...(await addEntries(page, shop.userId, bill)));
+      }
       await page.close();
     }
   } finally {
@@ -94,7 +103,8 @@ async function main() {
       execFileSync("taskkill", ["/T", "/F", "/PID", String(site.pid)], { stdio: "ignore" });
     } else site.kill();
     await database.stop();
-    await folderFiles(FILES).remove(["jpg", "pdf"].map((type) => filePath(shop.businessId, type)));
+    // Its name is that of the invented shop, so nothing else is in there.
+    await rm(`${FILES}/${shop.businessId}`, { recursive: true, force: true });
   }
   problems.push(...log.split("\n").filter((line) => /⨯|Error:/.test(line)));
   // The first line says what is wrong, the others only where React was.
@@ -110,7 +120,7 @@ const problemsOf = (page: Page) =>
     const { scrollWidth, clientWidth } = document.documentElement;
     if (scrollWidth > clientWidth) found.push(`scrolls sideways (${scrollWidth} > ${clientWidth})`);
     if (document.querySelectorAll("h1").length !== 1) found.push("does not have exactly one <h1>");
-    for (const element of document.querySelectorAll("main a, main button, main select, main input:not([type=radio]), main label:has([type=radio]), nav a")) {
+    for (const element of document.querySelectorAll("main a, main button, main select, main input:not([type=radio], [type=file]), main label:has([type=radio], [type=file]), nav a")) {
       const { width, height } = element.getBoundingClientRect();
       const isInText = element.matches("p a, label a");
       if (width > 0 && height < 44 && !isInText) {
@@ -182,6 +192,40 @@ async function correctEntry(page: Page, userId: string, id: string): Promise<str
   return problems;
 }
 
+/** Sends three files at once, one of them sent before and one that is no bill, then types an entry. */
+async function addEntries(page: Page, userId: string, known: Uint8Array): Promise<string[]> {
+  const problems: string[] = [];
+  const expectText = async (text: string) => {
+    await page.getByText(text).first().waitFor({ timeout: 15_000 }).catch(() => problems.push(`adding: no "${text}"`));
+  };
+  const { name, value } = await sessionCookie({ userId });
+  await page.context().addCookies([{ name, value, url: SITE, httpOnly: true }]);
+  await page.goto(`${SITE}/app/entries/new`, { waitUntil: "networkidle" });
+  const fresh = await sharp({ create: { width: 300, height: 400, channels: 3, background: "#eee" } }).png().toBuffer();
+  await page.getByLabel("เลือกรูปหรือไฟล์").setInputFiles([
+    { name: "ส่งแล้วเมื่อวาน.jpg", mimeType: "image/jpeg", buffer: Buffer.from(known) },
+    { name: "IMG_2041 รูปที่ชื่อยาวมากจนไม่พอในหนึ่งบรรทัดของโทรศัพท์.png", mimeType: "image/png", buffer: fresh },
+    { name: "เสีย.jpg", mimeType: "image/jpeg", buffer: Buffer.from("not a picture") },
+  ]);
+  await expectText("รับเฉพาะรูป");
+  await expectText("บันทึกไว้แล้ว จึงไม่ได้บันทึกซ้ำ");
+  await expectText("ใส่ยอด");
+  problems.push(...(await problemsOf(page)).map((problem) => `adding: ${problem}`));
+  await page.screenshot({ path: `${PICTURES}/add-sent-phone.png`, fullPage: true });
+  await page.getByRole("button", { name: "บันทึกเพิ่มอีกรายการ" }).click();
+  await page.getByRole("button", { name: "บันทึกเพิ่มอีกรายการ" }).waitFor({ state: "detached", timeout: 8000 }).catch(() => problems.push("adding: the second one is not kept"));
+
+  const save = page.getByRole("button", { name: "บันทึก", exact: true });
+  await save.click();
+  await expectText("ใส่ยอดเงิน");
+  await page.getByLabel("ยอดชำระ").fill("65");
+  await page.getByLabel("รายละเอียด", { exact: true }).fill("กาแฟเย็น");
+  await save.click();
+  await expectText("บันทึก “กาแฟเย็น” แล้ว");
+  await page.screenshot({ path: `${PICTURES}/entries-added-phone.png` });
+  return problems;
+}
+
 const filePath = (businessId: string, type: string) => `${businessId}/check.${type}`;
 
 /** A shop with 60 entries of every kind, and one that has just signed up. */
@@ -210,7 +254,7 @@ async function fill(db: Awaited<ReturnType<typeof createTestDb>>) {
     await folderFiles(FILES).put(filePath(businessId, type), content, mediaType);
     const [file] = await db
       .insert(schema.files)
-      .values({ businessId, storagePath: filePath(businessId, type), sha256: type.padEnd(64, "0"), mediaType, sizeBytes: content.length })
+      .values({ businessId, storagePath: filePath(businessId, type), sha256: createHash("sha256").update(content).digest("hex"), mediaType, sizeBytes: content.length })
       .returning();
     return file;
   };
@@ -239,7 +283,7 @@ async function fill(db: Awaited<ReturnType<typeof createTestDb>>) {
   const asPdf = await add({ ...taxInvoice, fileId: pdf.id });
   const deleted = await add({ ...taxInvoice, description: "ซื้อซ้ำ", deletedAt: new Date() });
   const one = { typed: typed.id, photo: photo.id, foreign: foreign.id, tax: tax.id, pdf: asPdf.id, deleted: deleted.id };
-  return { shop, empty, one };
+  return { shop, empty, one, bill: bytes };
 }
 
 main().catch((error) => {

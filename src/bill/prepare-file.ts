@@ -3,7 +3,7 @@ import { PDFDocument } from "pdf-lib";
 import sharp from "sharp";
 import { wasRefused } from "@/bill/pdf-limits";
 
-const MAX_BYTES = 10 * 1024 * 1024;
+export const MAX_BYTES = 10 * 1024 * 1024;
 const MAX_PDF_PAGES = 5;
 /** Room for a 64-megapixel phone. A small file can claim far more and fill the memory. */
 const MAX_PIXELS = 80_000_000;
