@@ -25,7 +25,7 @@
 ## Facts checked in LINE's documentation (26 Dec 2026)
 
 - A redelivered event keeps its `webhookEventId`; the order of events is not guaranteed. The events list can be empty.
-- `sentMessages[].id` comes back from reply and push. An incoming text has `quotedMessageId`. **No page says that the two are the same ID.** This is what Task 1 proves.
+- `sentMessages[].id` comes back from reply and push. An incoming text has `quotedMessageId`. **No page says that the two are the same ID.** Tried with the real LINE on 27 Dec 2026 (Task 1): a reply to a card changed its entry, so they match.
 - An image sent with others arrives as its own event (`imageSet`), in any order. Content that was unsent gives 410.
 - `X-Line-Retry-Key` (a UUID) makes a push safe to repeat for 24 hours; a repeat gives 409. It is not allowed on replies.
 - A used-up quota gives 429 with "You have reached your monthly limit."
