@@ -8,7 +8,7 @@ import { addBusiness, addTransaction, createTestDb } from "../../tests/helpers/d
 import { type ReadSheet, readXlsx } from "../../tests/helpers/xlsx";
 
 const db = await createTestDb();
-const linkTo = (id: string) => `https://web.example/app/entries/${id}?a=1&b=2`;
+const linkTo = ({ id }: { id: string }) => `https://web.example/app/entries/${id}?a=1&b=2`;
 const HEADINGS = [
   "วันที่", "ประเภท", "ผู้ขาย/ผู้จ่าย", "เลขผู้เสียภาษี", "เลขที่เอกสาร", "มีใบกำกับภาษี", "รายละเอียด", "หมวด",
   "ก่อนภาษี", "ส่วนลด", "VAT", "หัก ณ ที่จ่าย", "ยอดชำระ", "สถานะ", "ลิงก์เปิดบิล",
@@ -89,7 +89,7 @@ test("a bill has all its fields, a real date and a link", async () => {
     day, "รายจ่าย (ใบกำกับภาษี)", "บริษัท เมฆขาว จำกัด", "0105561234560", "0012", "มี", "กล่อง & ถุง <ใหญ่>", "อื่นๆ",
     1000, 10, 69.3, 29.7, 1029.6, "ต้องตรวจ", "เปิดดู",
   ]);
-  expect(Object.values(december.links)).toEqual([linkTo(shop.ids[0])]);
+  expect(Object.values(december.links)).toEqual([linkTo({ id: shop.ids[0] })]);
   const row = december.rows.findIndex((cells) => cells[3] === "0105561234560") + 1;
   expect(Object.keys(december.links)).toEqual([`O${row}`]);
 });

@@ -1,34 +1,37 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# receipt-line
 
-## Getting Started
+Keeps the income and expenses of small Thai businesses. A photo of a bill or a payment slip sent in LINE, or uploaded on the web, is read by an AI and becomes an entry. The web app shows, corrects, sums up and exports them.
 
-First, run the development server:
+Built with Next.js, Postgres and file storage from Supabase, and hosted on Vercel.
+
+## On your own computer
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run db:dev   # a database in private/dev-db, leave it running
+npm run dev      # in a second window
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+| Command | What it does |
+|---|---|
+| `npm test` | All tests, with a database in memory |
+| `npm run typecheck`, `npm run lint` | Types and style |
+| `npm run web:check` | Opens every page in a real browser as a phone and as a computer |
+| `npm run db:migrate` | Applies the migrations to the database in `.env.online` |
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Every push is checked on GitHub. A push to `main` also migrates the test database and goes online on the test site.
 
-## Learn More
+## Where things are
 
-To learn more about Next.js, take a look at the following resources:
+| Folder | What is in it |
+|---|---|
+| `src/bill` | Reading a bill and checking what the AI says |
+| `src/entries` | The rules for entries, shared by the chat and the web |
+| `src/chat`, `src/channels` | The bot, and LINE |
+| `src/app` | The pages and addresses of the site |
+| `src/export` | Excel and ZIP downloads |
+| `src/accounts`, `src/auth` | Signing up, logging in, closing an account |
+| `src/db` | Tables, policies and migrations |
+| `docs/superpowers` | The design and the plans |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+`private/` is not in Git. Never put real bills or keys into the repository.

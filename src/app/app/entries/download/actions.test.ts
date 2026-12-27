@@ -67,7 +67,7 @@ test("nothing to download, and too much of it", async () => {
   await db.insert(schema.transactions).values(Array.from({ length: 5001 }, () => ({ ...typedExpense(shop), docDate: "2020-01-01" })));
   await db.insert(schema.transactions).values(Array.from({ length: 5000 }, () => ({ ...typedExpense(shop), docDate: "2020-01-02" })));
   expect((await ask(dates("2020-01-01", "2020-01-02"))).problem).toContain("10,000");
-});
+}, 30_000);
 
 test("a stranger goes to the login", async () => {
   cookie = undefined;

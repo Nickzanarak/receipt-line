@@ -3,14 +3,11 @@
 import { useActionState, useState } from "react";
 import { type DownloadState, prepareDownload } from "@/app/app/entries/download/actions";
 import { DateField } from "@/components/date-field";
+import { DownloadReady, startDownload } from "@/components/download-ready";
 import { Problem } from "@/components/form";
 import { useShowProblem } from "@/components/use-show-problem";
 
 const START: DownloadState = { tries: 0, fields: {} };
-
-/** The browser inside LINE cannot save files. With this, LINE opens the address outside. */
-const addressHere = (address: string) =>
-  /\bLine\//i.test(navigator.userAgent) ? `${address}&openExternalBrowser=1` : address;
 
 export function DownloadForm({
   ranges,
@@ -23,7 +20,7 @@ export function DownloadForm({
 }) {
   const [state, submit, pending] = useActionState(async (last: DownloadState, data: FormData) => {
     const next = await prepareDownload(last, data);
-    if (next.ready) window.location.assign(addressHere(next.ready.address));
+    if (next.ready) startDownload(next.ready.address);
     return next;
   }, START);
   const values = { ...first, ...state.values };
@@ -67,12 +64,7 @@ export function DownloadForm({
         {pending ? "กำลังเตรียมไฟล์…" : "โหลดเป็น Excel"}
       </button>
       {state.ready && !pending && (
-        <p role="status" className="mt-3">
-          กำลังโหลดไฟล์ {state.ready.count.toLocaleString("en")} รายการ ถ้าไฟล์ไม่ขึ้น{" "}
-          <a href={addressHere(state.ready.address)} className="font-semibold text-brand underline">
-            แตะที่นี่เพื่อโหลดอีกครั้ง
-          </a>
-        </p>
+        <DownloadReady what={`ไฟล์ ${state.ready.count.toLocaleString("en")} รายการ`} address={state.ready.address} />
       )}
     </form>
   );

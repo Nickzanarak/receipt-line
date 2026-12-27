@@ -258,6 +258,8 @@ keepAccount(tx, who): Promise<void>
 Actor gains closesOn: Date | null, and may not add while it is set
 ```
 
+**As built:** Each thing has a page of its own under `/app/settings`: `business`, `everything` and `close`. The rules for the fields are in `src/accounts/fields.ts`, and sign-up and settings share the form in `src/components/business-fields.tsx`. `Actor.closesOn` is the day itself, and `mayAdd` is asked instead of `suspended`. The wait ends at midnight after seven whole days, so that the timer (03:00) deletes on the day that the page names. Once that time has come, closing cannot be taken back, because files may be gone already. The ZIP comes in parts of 300 MB, as Vercel ends a download after five minutes. The links in its workbooks open the bill that lies beside them, because links to the site end with the account. Excel only finds that file when Thai letters are not written as `%E0…`, which was tried in Excel itself.
+
 **Decisions:**
 - The ZIP is streamed, one file after the other, so neither memory nor the 4.5 MB limit matters. The trash is included, in its own folder. A file the storage cannot give is named in `ไฟล์ที่ขาด.txt` instead of breaking the download.
 - File names lose the letters that Windows does not allow, and stay under 120 letters.
@@ -265,8 +267,8 @@ Actor gains closesOn: Date | null, and may not add while it is set
 - After 7 days `housekeeping` removes the files, then calls `delete_business`. `ai_usage` stays without the business: it holds costs and no customer data. The invite code stays used.
 - Logging in after that leads to the sign-up, like anybody new.
 
-- [ ] **Step 1: Failing tests:** wrong tax ID and empty name; the ZIP is read back with one missing file and two bills of the same shop and day; a shop called `../../x` stays inside its folder; closing with another name does nothing; adding is refused by the database while closing; keeping it opens it again; after 7 days nothing with the business ID, the user ID or the LINE ID is left in any table or in the storage, and another business is untouched; the timer running twice does no harm.
-- [ ] **Step 2–4** as in Task 2. Commit `feat: settings, taking all data out, and closing the account`.
+- [x] **Step 1: Failing tests:** wrong tax ID and empty name; the ZIP is read back with one missing file and two bills of the same shop and day; a shop called `../../x` stays inside its folder; closing with another name does nothing; adding is refused by the database while closing; keeping it opens it again; after 7 days nothing with the business ID, the user ID or the LINE ID is left in any table or in the storage, and another business is untouched; the timer running twice does no harm.
+- [x] **Step 2–4** as in Task 2. Commit `feat: settings, taking all data out, and closing the account`.
 
 ### After the last task
 

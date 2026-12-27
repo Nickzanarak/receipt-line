@@ -7,7 +7,7 @@ import type { ChatDeps } from "@/chat/handle";
 import { answerMenu, menuWord } from "@/chat/menu";
 import { type ParsedChange, parseChange } from "@/chat/parse-change";
 import { type Note, type ParsedNote, parseNote } from "@/chat/parse-note";
-import { askAmount, SAY } from "@/chat/texts";
+import { askAmount, refusal, SAY } from "@/chat/texts";
 import type { Answer, Incoming } from "@/chat/types";
 import { type Tx, withScope } from "@/db/scope";
 import { NOTE, NOTE_UNCLEAR, noteUsage } from "@/entries/ai-usage";
@@ -102,7 +102,8 @@ async function note(
     case "too_many":
       return [SAY.tooMany];
   }
-  if (actor.suspended) return [SAY.suspended];
+  const refused = refusal(actor, deps.webLink);
+  if (refused) return [refused];
   if (await asThem((tx) => hasTypedTooMuch(tx, actor))) return [SAY.tooOften];
 
   const { categories, usual } = await asThem(async (tx) => {

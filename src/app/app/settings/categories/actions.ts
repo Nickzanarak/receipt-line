@@ -2,6 +2,7 @@
 
 import { refresh } from "next/cache";
 import { z } from "zod";
+import { whyNot } from "@/app/app/may-not-add";
 import { requireActor } from "@/auth/current";
 import type { Direction } from "@/bill/check-bill";
 import { getDb } from "@/db/client";
@@ -71,7 +72,8 @@ async function change(
 ): Promise<CategoryState> {
   const actor = await requireActor("/app/settings/categories");
   const tries = last.tries + 1;
-  if (actor.suspended) return { tries, name, problem: "บัญชีนี้ถูกระงับชั่วคราว จึงแก้หมวดไม่ได้" };
+  const refused = whyNot(actor, "จึงแก้หมวดไม่ได้");
+  if (refused) return { tries, name, problem: refused };
   try {
     const result = await withScope(getDb(), { userId: actor.userId }, (tx) => run(tx, actor));
     if (!result.ok) return { tries, name, problem: PROBLEMS[result.why] };

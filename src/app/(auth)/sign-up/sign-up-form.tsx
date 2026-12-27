@@ -2,7 +2,8 @@
 
 import { useActionState } from "react";
 import { submitSignUp } from "@/app/(auth)/sign-up/actions";
-import { Problem, SelectField, SubmitButton, TextField } from "@/components/form";
+import { BusinessFields } from "@/components/business-fields";
+import { Problem, SubmitButton, TextField } from "@/components/form";
 import { useShowProblem } from "@/components/use-show-problem";
 
 export function SignUpForm({ name, businessTypes }: { name: string; businessTypes: string[] }) {
@@ -24,40 +25,7 @@ export function SignUpForm({ name, businessTypes }: { name: string; businessType
         placeholder="ABCDE-FGHJK"
         {...field("code")}
       />
-      <TextField
-        label="ชื่อของคุณ"
-        hint="ใส่ให้ตรงกับชื่อบัญชีธนาคาร ระบบใช้ดูว่าสลิปเป็นเงินเข้าหรือเงินออก"
-        autoComplete="name"
-        {...field("name")}
-      />
-      <TextField label="ชื่อธุรกิจ" autoComplete="organization" {...field("businessName")} />
-      <SelectField label="ประเภทธุรกิจ (ไม่บังคับ)" options={businessTypes} {...field("businessType")} />
-      <fieldset>
-        <legend className="font-medium">จดทะเบียนภาษีมูลค่าเพิ่ม (VAT) หรือยัง</legend>
-        {[
-          ["no", "ยังไม่จด"],
-          ["yes", "จดแล้ว"],
-        ].map(([value, label]) => (
-          <label key={value} className="mr-6 inline-flex items-center gap-2 py-2">
-            <input
-              type="radio"
-              name="vat"
-              value={value}
-              defaultChecked={values.vat === value}
-              data-invalid={invalid("vat")}
-            />
-            {label}
-          </label>
-        ))}
-        <Problem>{fields.vat}</Problem>
-      </fieldset>
-      <TextField
-        label="เลขประจำตัวผู้เสียภาษี (ไม่บังคับ)"
-        hint="13 หลัก ช่วยให้รู้ว่าใบกำกับภาษีออกให้คุณหรือไม่"
-        inputMode="numeric"
-        autoComplete="off"
-        {...field("taxId")}
-      />
+      <BusinessFields values={values} fields={fields} businessTypes={businessTypes} />
       {(
         [
           ["terms", "/terms", "ข้อกำหนดการใช้งาน"],

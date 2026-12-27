@@ -7,7 +7,10 @@ import { openSigned, signed } from "@/auth/signed";
 const SECONDS = 5 * 60;
 const TicketSchema = z.strictObject({
   userId: z.uuid(),
-  what: z.strictObject({ file: z.literal("excel"), from: z.iso.date(), to: z.iso.date() }),
+  what: z.discriminatedUnion("file", [
+    z.strictObject({ file: z.literal("excel"), from: z.iso.date(), to: z.iso.date() }),
+    z.strictObject({ file: z.literal("everything"), part: z.int().positive() }),
+  ]),
 });
 type Ticket = z.infer<typeof TicketSchema>;
 

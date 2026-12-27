@@ -4,6 +4,8 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { TRY_AGAIN, valuesOf } from "@/app/(auth)/form-state";
 import { readNewEntry, type Values } from "@/app/app/entries/[id]/entry-values";
+import { whyNot } from "@/app/app/may-not-add";
+import { mayAdd } from "@/auth/actor";
 import { requireActor } from "@/auth/current";
 import { getDb } from "@/db/client";
 import { withScope } from "@/db/scope";
@@ -29,7 +31,8 @@ export async function addTyped(formId: string, last: TypedFormState, data: FormD
   const actor = await requireActor(HERE);
   const values = valuesOf(data);
   const again = { tries: last.tries + 1, values, fields: {} };
-  if (actor.suspended) return { ...again, problem: "บัญชีนี้ถูกระงับชั่วคราว จึงเพิ่มรายการไม่ได้" };
+  const refused = whyNot(actor);
+  if (refused) return { ...again, problem: refused };
   if (!Id.safeParse(formId).success) return { ...again, problem: "กรุณาเปิดหน้านี้ใหม่" };
   const read = readNewEntry(values);
   if (!read.ok) return { ...again, fields: read.fields };
@@ -49,7 +52,7 @@ export async function addTyped(formId: string, last: TypedFormState, data: FormD
 /** Takes the second entry of a bill out of the trash, because it is not the same bill. */
 export async function keepBoth(id: string): Promise<boolean> {
   const actor = await requireActor(HERE);
-  if (actor.suspended || !Id.safeParse(id).success) return false;
+  if (!mayAdd(actor) || !Id.safeParse(id).success) return false;
   const restored = await withScope(getDb(), { userId: actor.userId }, (tx) => restoreEntry(tx, actor, id));
   return restored.ok;
 }

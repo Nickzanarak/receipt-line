@@ -1,8 +1,9 @@
+import type { Actor } from "@/auth/actor";
 import type { NotSaved } from "@/entries/take-bill";
 import type { Answer } from "@/chat/types";
 import type { MonthTotals } from "@/entries/month";
 import { formatBaht } from "@/lib/money";
-import { addDays, formatThaiMonth, type IsoDate } from "@/lib/thai-date";
+import { addDays, formatThaiDate, formatThaiMonth, type IsoDate } from "@/lib/thai-date";
 
 const text = (words: string): Answer => ({ kind: "text", text: words });
 
@@ -32,6 +33,16 @@ export const SAY = {
     "พิมพ์จด: กาแฟ 65\nหลายรายการ: กาแฟ 65 + แท็กซี่ 200\nเงินเข้า: ขาย เค้ก 90\nย้อนหลัง: เมื่อวาน กาแฟ 65\n\nแก้: กดค้างที่การ์ด เลือก ตอบกลับ แล้วพิมพ์ เช่น ยอด 70\nลบ: กดปุ่ม ลบ บนการ์ด กู้คืนได้ใน 30 วัน\n\nดูยอดรวม: พิมพ์ สรุป\nดูจำนวนบิลที่เหลือ: พิมพ์ โควตา",
   ),
 } satisfies Record<string, Answer>;
+
+/** Why this account may not add, or null when it may. */
+export function refusal({ suspended, closesOn }: Actor, webLink: (path: string) => string): Answer | null {
+  if (!closesOn) return suspended ? SAY.suspended : null;
+  return {
+    kind: "text",
+    text: `บัญชีนี้ปิดแล้ว ข้อมูลทั้งหมดจะถูกลบวันที่ ${formatThaiDate(closesOn)} จึงเพิ่มรายการไม่ได้\nถ้าเปลี่ยนใจ ยกเลิกการลบบนเว็บได้ก่อนวันนั้น`,
+    buttons: [{ label: "ยกเลิกการลบ", url: webLink("/app/settings/close"), main: true }],
+  };
+}
 
 export const welcome = (address: string): Answer => ({
   kind: "text",

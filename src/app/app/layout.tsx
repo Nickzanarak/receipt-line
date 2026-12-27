@@ -1,5 +1,7 @@
 import { type ReactNode, Suspense } from "react";
+import { whyNot } from "@/app/app/may-not-add";
 import { Nav, NavLinks } from "@/app/app/nav";
+import { KeepButton } from "@/app/app/settings/close/close-forms";
 import { currentActor } from "@/auth/current";
 import { Notice } from "@/components/notice";
 
@@ -21,7 +23,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       </header>
       <main className="mx-auto w-full max-w-6xl min-w-0 flex-1 px-3 pt-4 pb-24 lg:px-7 lg:pt-6 lg:pb-10">
         <Suspense>
-          <Suspended />
+          <MayNotAdd />
         </Suspense>
         {children}
       </main>
@@ -32,11 +34,14 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 // These do not send anybody to the login. The page does, as it knows the way back.
 const BusinessName = async () => (await currentActor())?.businessName;
 
-async function Suspended() {
-  if (!(await currentActor())?.suspended) return null;
+async function MayNotAdd() {
+  const actor = await currentActor();
+  const reason = actor && whyNot(actor, "ยังเปิดดูและดาวน์โหลดข้อมูลได้ แต่เพิ่มรายการไม่ได้");
+  if (!reason) return null;
   return (
     <Notice role="alert" className="mb-4">
-      บัญชีนี้ถูกระงับชั่วคราว ยังเปิดดูและดาวน์โหลดข้อมูลได้ แต่เพิ่มรายการไม่ได้
+      {reason}
+      {actor.closesOn && <KeepButton />}
     </Notice>
   );
 }

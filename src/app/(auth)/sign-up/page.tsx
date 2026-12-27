@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { BUSINESS_TYPES } from "@/accounts/sign-up";
+import { BUSINESS_TYPES } from "@/accounts/fields";
 import { SignUpForm } from "@/app/(auth)/sign-up/sign-up-form";
 import { sessionFor } from "@/auth/actor";
 import { requireNewcomer } from "@/auth/current";

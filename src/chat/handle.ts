@@ -4,7 +4,7 @@ import type { ReadBill } from "@/bill/read-bill";
 import { handleBill } from "@/chat/bill-message";
 import { handleButton } from "@/chat/button";
 import { handleText } from "@/chat/text-message";
-import { inviteToSignUp, SAY, welcome, welcomeBack } from "@/chat/texts";
+import { inviteToSignUp, refusal, SAY, welcome, welcomeBack } from "@/chat/texts";
 import type { Answer, Incoming } from "@/chat/types";
 import { handleUnsent } from "@/chat/unsent-message";
 import type { ChatChannel, Handle } from "@/chat/work";
@@ -37,10 +37,10 @@ export function createHandle(deps: ChatDeps): Handle {
 }
 
 async function answer(deps: ChatDeps, actor: Actor, incoming: Incoming, lastTry: boolean): Promise<Answer[]> {
+  const refused = refusal(actor, deps.webLink);
   switch (incoming.kind) {
     case "file":
-      if (actor.suspended) return [SAY.suspended];
-      return handleBill(deps, actor, incoming, lastTry);
+      return refused ? [refused] : handleBill(deps, actor, incoming, lastTry);
     case "text":
       return handleText(deps, actor, incoming);
     case "button":
@@ -48,7 +48,7 @@ async function answer(deps: ChatDeps, actor: Actor, incoming: Incoming, lastTry:
     case "unsent":
       return handleUnsent(deps, actor, incoming, lastTry);
     case "hello":
-      return [welcomeBack(actor.businessName)];
+      return [refused ?? welcomeBack(actor.businessName)];
     case "other":
       return [SAY.how];
   }

@@ -120,6 +120,14 @@ export async function entriesBetween(
   return rows.map(toFull);
 }
 
+/** All that is not deleted for good, the oldest first, with the trash at the end. */
+export async function allEntries(tx: Tx, businessId: string): Promise<FullEntry[]> {
+  const rows = await fullViews(tx)
+    .where(and(eq(transactions.businessId, businessId), not(isExpired)))
+    .orderBy(sql`${transactions.deletedAt} is not null`, asc(transactions.docDate), asc(transactions.createdAt), asc(transactions.id));
+  return rows.map(toFull);
+}
+
 export const countBetween = (tx: Tx, businessId: string, range: DateRange): Promise<number> =>
   tx.$count(transactions, between(businessId, range));
 

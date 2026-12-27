@@ -61,10 +61,13 @@ test("what is missing is named, and nothing is saved", async () => {
   expect(await entries()).toEqual([]);
 });
 
-test("a suspended account adds nothing, a stranger is sent to the login", async () => {
+test("a suspended or closed account adds nothing, a stranger is sent to the login", async () => {
   await db.update(schema.users).set({ status: "suspended" }).where(eq(schema.users.id, shop.userId));
   expect(await addTyped(crypto.randomUUID(), START, form())).toMatchObject({ problem: expect.stringContaining("ระงับ") });
   await db.update(schema.users).set({ status: "active" }).where(eq(schema.users.id, shop.userId));
+  await db.update(schema.businesses).set({ deleteAfter: new Date("2099-01-04T17:00:00Z") }).where(eq(schema.businesses.id, shop.businessId));
+  expect(await addTyped(crypto.randomUUID(), START, form())).toMatchObject({ problem: expect.stringContaining("5 ม.ค. 2642") });
+  await db.update(schema.businesses).set({ deleteAfter: null });
   cookie = undefined;
   await expect(addTyped(crypto.randomUUID(), START, form())).rejects.toThrow("goes to /login?next=%2Fapp%2Fentries%2Fnew");
   expect(await entries()).toEqual([]);

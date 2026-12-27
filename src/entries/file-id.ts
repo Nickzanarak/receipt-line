@@ -16,6 +16,9 @@ const EXTENSIONS: Record<BillMediaType, string> = {
   "application/pdf": "pdf",
 };
 
+/** For a file whose kind is only known as text. */
+export const fileExtension = (mediaType: string): string => EXTENSIONS[mediaType as BillMediaType] ?? "bin";
+
 /** The ID under which we keep a file. The same at every attempt, so that a second one finds the first. */
 export const billFileId = (businessId: string, { channel, messageId }: FileSource) =>
   stableId(businessId, channel, messageId);

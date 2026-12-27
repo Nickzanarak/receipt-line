@@ -27,7 +27,7 @@ async function main() {
   // The site signs with the secret for this computer, so we have to as well.
   Object.assign(process.env, { NODE_ENV: "development", SESSION_SECRET: "" });
   const db = await createTestDb();
-  const { shop, empty, one, bill } = await fill(db);
+  const { shop, empty, closed, one, bill } = await fill(db);
   const database = await serve(db.$client, DB_PORT);
   const site = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "-p", String(WEB_PORT)], {
     env: {
@@ -78,6 +78,12 @@ async function main() {
       { name: "download-older", path: "/app/entries/download?month=2026-05", userId: shop.userId },
       { name: "settings", path: "/app/settings", userId: shop.userId },
       { name: "categories", path: "/app/settings/categories", userId: shop.userId },
+      { name: "business", path: "/app/settings/business", userId: shop.userId },
+      { name: "everything", path: "/app/settings/everything", userId: shop.userId },
+      { name: "everything-empty", path: "/app/settings/everything", userId: empty.userId },
+      { name: "close", path: "/app/settings/close", userId: shop.userId },
+      { name: "closed", path: "/app/settings/close", userId: closed.userId },
+      { name: "closed-add", path: "/app/entries/new", userId: closed.userId },
       { name: "trash", path: "/app/trash", userId: shop.userId },
       { name: "trash-empty", path: "/app/trash", userId: empty.userId },
       { name: "new-customer", path: "/app/entries", userId: empty.userId },
@@ -97,7 +103,7 @@ async function main() {
         }
         await page.goto(SITE + path, { waitUntil: "networkidle" });
         problems.push(...(await problemsOf(page)).map((problem) => `${name} (${size}): ${problem}`));
-        await page.screenshot({ path: `${PICTURES}/${name}-${size}.png`, fullPage: /^(entry-|add|home|categories|download)/.test(name) });
+        await page.screenshot({ path: `${PICTURES}/${name}-${size}.png`, fullPage: /^(entry-|add|home|categories|download|business|everything|close)/.test(name) });
       }
       if (size === "phone") {
         problems.push(...(await walkThroughList(page, shop.userId)));
@@ -105,6 +111,8 @@ async function main() {
         problems.push(...(await addEntries(page, shop.userId, bill)));
         problems.push(...(await changeCategories(page)));
         problems.push(...(await downloadExcel(page)));
+        problems.push(...(await downloadEverything(page)));
+        problems.push(...(await changeBusinessAndClose(page, empty.userId)));
       }
       await page.close();
     };
@@ -309,12 +317,71 @@ async function downloadExcel(page: Page): Promise<string[]> {
   return problems;
 }
 
+/** Takes everything out as a ZIP. */
+async function downloadEverything(page: Page): Promise<string[]> {
+  const problems: string[] = [];
+  await page.goto(`${SITE}/app/settings`, { waitUntil: "networkidle" });
+  await page.getByRole("link", { name: /โหลดข้อมูลทั้งหมด/ }).click();
+  const [file] = await Promise.all([
+    page.waitForEvent("download", { timeout: 20_000 }),
+    page.getByRole("button", { name: /โหลดข้อมูลทั้งหมด/ }).click(),
+  ]);
+  if (!/^ข้อมูลทั้งหมด .*\.zip$/.test(file.suggestedFilename())) problems.push(`everything: the file is called ${file.suggestedFilename()}`);
+  await file.saveAs(`${PICTURES}/everything.zip`);
+  return problems;
+}
+
+/** Changes the name of the business, closes the account and takes that back. */
+async function changeBusinessAndClose(page: Page, userId: string): Promise<string[]> {
+  const problems: string[] = [];
+  const see = async (text: string, state: "visible" | "detached" = "visible") => {
+    await page.getByText(text).first().waitFor({ state, timeout: 8000 }).catch(() => problems.push(`settings: "${text}" is not ${state}`));
+  };
+  const { name, value } = await sessionCookie({ userId });
+  await page.context().addCookies([{ name, value, url: SITE, httpOnly: true }]);
+  await page.goto(`${SITE}/app/settings/business`, { waitUntil: "networkidle" });
+  await page.getByLabel("ชื่อธุรกิจ").fill("ร้านใหม่  ของเรา");
+  await page.getByLabel("ประเภทธุรกิจ").selectOption("ค้าขาย");
+  await page.getByRole("radio", { name: "จดแล้ว" }).check();
+  await page.getByLabel("เลขประจำตัวผู้เสียภาษี").fill("123");
+  await page.getByRole("button", { name: "บันทึก" }).click();
+  await see("เลขไม่ถูกต้อง");
+  await page.getByLabel("เลขประจำตัวผู้เสียภาษี").fill("0-1055-61234-56-0");
+  await page.getByRole("button", { name: "บันทึก" }).click();
+  await see("บันทึกแล้ว");
+  const shown = [
+    await page.getByLabel("ชื่อธุรกิจ").inputValue(),
+    await page.getByLabel("ประเภทธุรกิจ").inputValue(),
+    await page.getByLabel("เลขประจำตัวผู้เสียภาษี").inputValue(),
+    await page.getByRole("radio", { name: "จดแล้ว" }).isChecked(),
+  ].join(" / ");
+  if (shown !== "ร้านใหม่ ของเรา / ค้าขาย / 0105561234560 / true") problems.push(`settings: shows ${shown}`);
+  await page.screenshot({ path: `${PICTURES}/business-saved-phone.png`, fullPage: true });
+
+  await page.goto(`${SITE}/app/settings/close`, { waitUntil: "networkidle" });
+  const field = page.getByLabel("พิมพ์ชื่อธุรกิจเพื่อยืนยัน");
+  const close = page.getByRole("button", { name: "ปิดบัญชีและลบข้อมูล" });
+  await field.fill("ร้านอื่น");
+  await close.click();
+  await see("ชื่อไม่ตรง");
+  await field.fill("ร้านใหม่ ของเรา");
+  await close.click();
+  await see("จะถูกลบวันที่");
+  problems.push(...(await problemsOf(page)).map((problem) => `closing: ${problem}`));
+  await page.getByRole("button", { name: "ยกเลิกการลบ" }).click();
+  await see("จะถูกลบวันที่", "detached");
+  await close.waitFor({ timeout: 8000 }).catch(() => problems.push("closing: the form does not come back"));
+  return problems;
+}
+
 const filePath = (businessId: string, type: string) => `${businessId}/check.${type}`;
 
 /** A shop with 60 entries of every kind, and one that has just signed up. */
 async function fill(db: Awaited<ReturnType<typeof createTestDb>>) {
   const shop = await addBusiness(db, "บ้านสวนกาแฟ");
   const empty = await addBusiness(db, "ร้านที่เพิ่งสมัครวันนี้และมีชื่อยาวมากจนต้องขึ้นบรรทัดใหม่");
+  const closed = await addBusiness(db, "ร้านที่ปิดบัญชีแล้ว");
+  await db.update(schema.businesses).set({ deleteAfter: new Date(Date.now() + 5 * 24 * 3600_000) }).where(eq(schema.businesses.id, closed.businessId));
   const { businessId } = shop;
   const added = await db
     .insert(schema.categories)
@@ -368,7 +435,7 @@ async function fill(db: Awaited<ReturnType<typeof createTestDb>>) {
   const asPdf = await add({ ...taxInvoice, fileId: pdf.id });
   const deleted = await add({ ...taxInvoice, description: "ซื้อซ้ำ", deletedAt: new Date() });
   const one = { typed: typed.id, photo: photo.id, foreign: foreign.id, tax: tax.id, pdf: asPdf.id, deleted: deleted.id };
-  return { shop, empty, one, bill: bytes };
+  return { shop, empty, closed, one, bill: bytes };
 }
 
 main().catch((error) => {

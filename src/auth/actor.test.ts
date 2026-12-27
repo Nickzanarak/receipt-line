@@ -27,6 +27,7 @@ test("a known person reaches their own business", async () => {
     businessId: shop.businessId,
     businessName: "shop",
     suspended: false,
+    closesOn: null,
   });
 });
 

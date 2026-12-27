@@ -8,7 +8,8 @@ import { formatThaiDate, formatThaiMonth, type IsoDate } from "@/lib/thai-date";
 // The sums are written as numbers. There are no formulas in the file, and what
 // stands on a bill is written as text, so that nothing in it can become one.
 
-type LinkTo = (entryId: string) => string;
+/** Where the last column leads, or null when there is nothing to open. */
+type LinkTo = (entry: FullEntry) => string | null;
 type Link = { cell: string; to: string };
 
 /** Written as text also when somebody edits it, so a tax ID keeps its first 0. */
@@ -18,7 +19,7 @@ const money = (value: Satang | null): CellObject | null =>
   value === null ? null : { value: value / 100, type: Number, format: "#,##0.00" };
 const bold = (cell: CellObject | null): CellObject | null => cell && { ...cell, fontWeight: "bold" };
 
-const COLUMNS: { title: string; width: number; cell: (entry: FullEntry) => CellObject | null }[] = [
+const COLUMNS: { title: string; width: number; cell: (entry: FullEntry, link: string | null) => CellObject | null }[] = [
   { title: "วันที่", width: 12, cell: ({ docDate }) => date(docDate) },
   {
     title: "ประเภท",
@@ -41,7 +42,7 @@ const COLUMNS: { title: string; width: number; cell: (entry: FullEntry) => CellO
   {
     title: "ลิงก์เปิดบิล",
     width: 12,
-    cell: () => ({ value: "เปิดดู", type: String, textColor: "#0b6e63", textDecoration: { underline: true } }),
+    cell: (_, link) => link === null ? null : { value: "เปิดดู", type: String, textColor: "#0b6e63", textDecoration: { underline: true } },
   },
 ];
 const LINK_COLUMN = "O";
@@ -90,8 +91,9 @@ function sheetOf(name: string, title: string, entries: FullEntry[], linkTo: Link
     data.push([], [{ value: block.title, type: String, fontWeight: "bold", fontSize: 12 }]);
     data.push(COLUMNS.map(({ title }) => ({ value: title, type: String, fontWeight: "bold", backgroundColor: "#dff1ec" })));
     for (const entry of block.entries) {
-      data.push(COLUMNS.map(({ cell }) => cell(entry)));
-      links.push({ cell: `${LINK_COLUMN}${data.length}`, to: linkTo(entry.id) });
+      const to = linkTo(entry);
+      data.push(COLUMNS.map(({ cell }) => cell(entry, to)));
+      if (to) links.push({ cell: `${LINK_COLUMN}${data.length}`, to });
     }
     if (block.sum) {
       const sum = block.title === "รายรับ" ? income : expense;

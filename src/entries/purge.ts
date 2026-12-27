@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, like, lte, notExists, notInArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, like, lte, notExists, notInArray, sql } from "drizzle-orm";
 import { businesses, files, memberships, transactions } from "@/db/schema";
 import { type Db, rowsOf, type Tx, withScope } from "@/db/scope";
 import { isExpired, KEEP_DAYS } from "@/entries/entry";
@@ -50,7 +50,7 @@ export async function housekeeping(deps: Deps) {
   for (const { id } of due) {
     if (Date.now() - startedAt > START_NOTHING_AFTER_MS) break;
     try {
-      if (await closeAccount(deps, id)) {
+      if (await deleteClosed(deps, id)) {
         counts.closed++;
         continue;
       }
@@ -120,6 +120,7 @@ async function finishUploads(deps: Deps, businessId: string, onAdopted: () => vo
         and(
           eq(files.businessId, businessId),
           eq(businesses.status, "active"),
+          isNull(businesses.deleteAfter),
           like(files.storagePath, `${businessId}/web/%`),
           lte(files.createdAt, sql`now() - interval '3 hours'`),
           notExists(entries),
@@ -142,7 +143,7 @@ async function finishUploads(deps: Deps, businessId: string, onAdopted: () => vo
 }
 
 /** Deletes a business whose owner has closed the account, when its time has come. */
-async function closeAccount(deps: Deps, businessId: string): Promise<boolean> {
+async function deleteClosed(deps: Deps, businessId: string): Promise<boolean> {
   const { isDue, paths } = await asJob(deps, businessId, async (tx) => ({
     isDue: (await tx.$count(businesses, and(eq(businesses.id, businessId), lte(businesses.deleteAfter, sql`now()`)))) > 0,
     paths: (await tx.select({ path: files.storagePath }).from(files)).map(({ path }) => path),

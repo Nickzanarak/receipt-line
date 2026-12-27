@@ -3,7 +3,7 @@ import { readAction } from "@/chat/actions";
 import { answerChange, answerConfirm } from "@/chat/change-answer";
 import type { ChatDeps } from "@/chat/handle";
 import { answerMenu } from "@/chat/menu";
-import { SAY } from "@/chat/texts";
+import { refusal, SAY } from "@/chat/texts";
 import type { Answer, Incoming } from "@/chat/types";
 import { type Tx, withScope } from "@/db/scope";
 import { changeEntry, confirmEntry, restoreEntry, trashEntry } from "@/entries/change-entry";
@@ -31,9 +31,10 @@ export async function handleButton(
       return answerChange(await asThem((tx) => trashEntry(tx, by, id)));
     case "restore":
       return answerChange(await asThem((tx) => restoreEntry(tx, by, id)), "↩️ กู้คืนแล้ว");
-    case "add":
-      if (actor.suspended) return [SAY.suspended];
-      return answerChange(await asThem((tx) => restoreEntry(tx, by, id)));
+    case "add": {
+      const refused = refusal(actor, deps.webLink);
+      return refused ? [refused] : answerChange(await asThem((tx) => restoreEntry(tx, by, id)));
+    }
     case "edit": {
       const entry = await asThem((tx) => getEntry(tx, id));
       if (!entry) return [SAY.notFound];

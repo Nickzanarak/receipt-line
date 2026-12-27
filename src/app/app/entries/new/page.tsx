@@ -5,6 +5,7 @@ import { limitText } from "@/app/api/uploads/answers";
 import { blankValues } from "@/app/app/entries/[id]/entry-values";
 import { TypedForm } from "@/app/app/entries/new/typed-form";
 import { Upload } from "@/app/app/entries/new/upload";
+import { mayAdd } from "@/auth/actor";
 import { requireActor } from "@/auth/current";
 import { Notice } from "@/components/notice";
 import { getDb } from "@/db/client";
@@ -27,10 +28,11 @@ export default function NewEntryPage() {
 }
 
 async function NewEntry() {
-  const { userId, businessId, suspended } = await requireActor("/app/entries/new");
+  const actor = await requireActor("/app/entries/new");
+  const { userId, businessId } = actor;
   await connection();
   // The frame of the page says why.
-  if (suspended) return null;
+  if (!mayAdd(actor)) return null;
   const today = todayInBangkok();
   const { limits, categories } = await withScope(getDb(), { userId }, async (tx) => ({
     limits: await billLimits(tx, businessId),

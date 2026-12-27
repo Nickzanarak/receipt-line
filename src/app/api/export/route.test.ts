@@ -1,14 +1,17 @@
 import { eq } from "drizzle-orm";
+import { unzipSync } from "fflate";
 import { NextRequest } from "next/server";
 import { expect, test, vi } from "vitest";
 import { sessionCookie } from "@/auth/session";
 import * as schema from "@/db/schema";
 import { makeTicket } from "@/export/ticket";
 import { addBusiness, addTransaction, createTestDb } from "../../../../tests/helpers/db";
+import { memoryFiles } from "../../../../tests/helpers/files";
 import { readXlsx } from "../../../../tests/helpers/xlsx";
 
 const db = await createTestDb();
 vi.mock("@/db/client", () => ({ getDb: () => db }));
+vi.mock("@/storage/bill-files", () => ({ billFiles: () => memoryFiles() }));
 const { GET } = await import("@/app/api/export/route");
 
 const shop = await addBusiness(db, "shop");
@@ -37,6 +40,20 @@ test("gives the entries of the person on the ticket and of nobody else", async (
 test("a suspended account can still take its entries out", async () => {
   await db.update(schema.users).set({ status: "suspended" }).where(eq(schema.users.id, shop.userId));
   expect((await get(await makeTicket(shop.userId, december))).status).toBe(200);
+});
+
+test("gives everything as a ZIP that is not kept anywhere", async () => {
+  const response = await get(await makeTicket(shop.userId, { file: "everything", part: 1 }));
+  expect(response.status).toBe(200);
+  expect(Object.fromEntries(response.headers)).toMatchObject({
+    "content-type": "application/zip",
+    "content-disposition": expect.stringMatching(/^attachment; filename="everything-[\d-]+\.zip"; filename\*=UTF-8''%E0/),
+    "cache-control": "private, no-store",
+  });
+  const text = JSON.stringify(readXlsx(unzipSync(new Uint8Array(await response.arrayBuffer()))["รายการทั้งหมด.xlsx"]));
+  expect(text).toContain("ร้านเรา");
+  expect(text).not.toContain("ร้านคนอื่น");
+  expect((await get(await makeTicket(shop.userId, { file: "everything", part: 2 }))).status).toBe(404);
 });
 
 test("without a ticket that is good there is only a hint", async () => {

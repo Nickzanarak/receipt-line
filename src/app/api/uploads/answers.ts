@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { isFromOurSite } from "@/app/api/auth/same-site";
+import { whyNot } from "@/app/app/may-not-add";
 import type { Actor } from "@/auth/actor";
 import { currentActor } from "@/auth/current";
 import type { EntryView } from "@/entries/entry";
@@ -63,5 +64,6 @@ export async function whoAdds(request: NextRequest): Promise<Actor | Response> {
   if (!isFromOurSite(request)) return problem("กรุณาเปิดหน้านี้ใหม่", { status: 403 });
   const actor = await currentActor();
   if (!actor) return problem("กรุณาเข้าสู่ระบบใหม่", { again: true, status: 401 });
-  return actor.suspended ? problem("บัญชีนี้ถูกระงับชั่วคราว จึงเพิ่มรายการไม่ได้", { status: 403 }) : actor;
+  const refused = whyNot(actor);
+  return refused ? problem(refused, { status: 403 }) : actor;
 }

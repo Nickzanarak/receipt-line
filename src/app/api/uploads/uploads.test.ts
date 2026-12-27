@@ -123,7 +123,7 @@ test("a program behind the name and the first letters of a picture is refused", 
 });
 
 describe("who may not add", () => {
-  test("a suspended account, at both steps", async () => {
+  test("a suspended or closed account, at both steps", async () => {
     const photo = await makePhoto();
     const id = newId();
     await put((await start(id, photo)).uploadTo, photo);
@@ -133,6 +133,10 @@ describe("who may not add", () => {
     expect((await start(newId(), photo)).status).toBe(403);
     expect((await end(id)).status).toBe(403);
     await status("active");
+    await db.update(schema.businesses).set({ deleteAfter: new Date("2099-01-04T17:00:00Z") });
+    expect((await start(newId(), photo)).status).toBe(403);
+    expect((await end(id)).status).toBe(403);
+    await db.update(schema.businesses).set({ deleteAfter: null });
     expect(readBill).not.toHaveBeenCalled();
   });
 
