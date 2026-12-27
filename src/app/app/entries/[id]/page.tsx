@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { connection } from "next/server";
 import { type ReactNode, Suspense } from "react";
 import { z } from "zod";
@@ -7,7 +6,7 @@ import { EntryForm } from "@/app/app/entries/[id]/entry-form";
 import { formValues } from "@/app/app/entries/[id]/entry-values";
 import { filterLink, readBack } from "@/app/app/entries/filters";
 import { requireActor } from "@/auth/current";
-import { LeftIcon } from "@/components/icons";
+import { BackLink } from "@/components/back-link";
 import { Notice } from "@/components/notice";
 import { getDb } from "@/db/client";
 import { withScope } from "@/db/scope";
@@ -49,7 +48,7 @@ async function Entry({ params, searchParams }: Props) {
   }));
   if (!entry) {
     return (
-      <Frame title="ไม่พบรายการนี้" list="/app/entries">
+      <Frame title="ไม่พบรายการนี้" up={{ href: "/app/entries", name: "รายการ" }}>
         <p className="max-w-md rounded-card bg-card px-5 py-6">รายการนี้อาจถูกลบถาวรไปแล้ว</p>
       </Frame>
     );
@@ -61,7 +60,7 @@ async function Entry({ params, searchParams }: Props) {
   const back = list.split("?")[1];
   const { checks, others } = checksOf(entry);
   return (
-    <Frame title={entry.vendorName ?? entry.description} list={list}>
+    <Frame title={entry.vendorName ?? entry.description} up={entry.deletedAt ? { href: "/app/trash", name: "ถังขยะ" } : { href: list, name: "รายการ" }}>
       <div className={`grid items-start gap-4 ${entry.file ? "lg:grid-cols-[minmax(0,1fr)_26rem]" : "max-w-xl"}`}>
         {entry.file && <Bill id={id} isPdf={entry.file.mediaType === "application/pdf"} />}
         {entry.deletedAt ? (
@@ -97,12 +96,9 @@ async function Entry({ params, searchParams }: Props) {
   );
 }
 
-const Frame = ({ title, list, children }: { title: string; list: string; children: ReactNode }) => (
+const Frame = ({ title, up, children }: { title: string; up: { href: string; name: string }; children: ReactNode }) => (
   <>
-    <Link href={list} className="-ml-1 inline-flex min-h-11 items-center gap-1 text-brand">
-      <LeftIcon className="size-5" />
-      รายการ
-    </Link>
+    <BackLink href={up.href}>{up.name}</BackLink>
     <h1 className="mb-3 text-2xl font-bold break-words">{title}</h1>
     {children}
   </>

@@ -2,6 +2,9 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 const workNow = vi.fn(async () => ({ done: 2, later: 0, failed: 0 }));
 const forgetOld = vi.fn(async () => {});
+const housekeeping = vi.fn(async () => ({ purged: 3, adopted: 0, closed: 0, problems: 0 }));
+vi.mock("@/entries/purge", () => ({ housekeeping }));
+vi.mock("@/storage/bill-files", () => ({ billFiles: () => ({}) }));
 vi.mock("@/chat/run", () => ({ workNow }));
 vi.mock("@/chat/queue", () => ({ forgetOld }));
 vi.mock("@/db/client", () => ({ getDb: () => ({}) }));
@@ -19,7 +22,7 @@ afterEach(() => {
 test("the timer works through what is waiting and forgets what is old", async () => {
   const response = await call(`Bearer ${SECRET}`);
   expect(response.status).toBe(200);
-  expect(await response.json()).toEqual({ done: 2, later: 0, failed: 0 });
+  expect(await response.json()).toEqual({ done: 2, later: 0, failed: 0, purged: 3, adopted: 0, closed: 0, problems: 0 });
   expect(workNow).toHaveBeenCalledOnce();
   expect(forgetOld).toHaveBeenCalledOnce();
 });
@@ -29,6 +32,7 @@ test.each([undefined, "", SECRET, "Bearer ", "Bearer wrong", `bearer ${SECRET}x`
   async (authorization) => {
     expect((await call(authorization)).status).toBe(401);
     expect(workNow).not.toHaveBeenCalled();
+    expect(housekeeping).not.toHaveBeenCalled();
   },
 );
 

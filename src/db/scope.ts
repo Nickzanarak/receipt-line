@@ -28,6 +28,10 @@ export class DatabaseError extends Error {
   }
 }
 
+/** The rows of `tx.execute`. The two drivers we use give them in a different shape. */
+export const rowsOf = <T>(result: unknown): T[] =>
+  (Array.isArray(result) ? result : (result as { rows: unknown[] }).rows) as T[];
+
 /** Errors of our own code pass unchanged. */
 function withoutData(error: unknown): unknown {
   const source = error instanceof DrizzleQueryError ? error.cause : error;

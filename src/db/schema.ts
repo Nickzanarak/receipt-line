@@ -57,7 +57,7 @@ const only = (name: string, rows: SQL, action: "all" | "select" | "update" = "al
   });
 
 /**
- * A suspended account can look and download, but not add. A job of ours asks for
+ * An account that is suspended or being closed can look and download, but not add. A job of ours asks for
  * the business only, so its owner counts as well as the person who is asking.
  */
 const notSuspended = (name: string, businessId: AnyPgColumn) =>
@@ -65,7 +65,7 @@ const notSuspended = (name: string, businessId: AnyPgColumn) =>
     as: "restrictive",
     to: app,
     for: "insert",
-    withCheck: sql`${businessId} in (select id from businesses where status = 'active')
+    withCheck: sql`${businessId} in (select id from businesses where status = 'active' and delete_after is null)
       and not exists (select 1 from users where status <> 'active' and (
         id = (select private.current_user_id())
         or id in (select user_id from memberships where business_id = ${businessId} and role = 'owner')))`,
@@ -141,6 +141,8 @@ export const businesses = pgTable(
     /** Bills the AI may read per month. Typed entries do not count. */
     monthlyQuota: integer().notNull().default(100),
     status: accountStatus().notNull().default("active"),
+    /** Its owner has closed the account. After this moment our timer deletes all of it. */
+    deleteAfter: moment(),
     createdAt: createdAt(),
   },
   (t) => [

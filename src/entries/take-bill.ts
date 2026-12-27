@@ -81,7 +81,7 @@ export async function takeBill(
   }
 
   await options.onStart?.();
-  let file = await storedFile(deps, kept);
+  let file = kept && (await storedFile(deps.files, kept));
   if (!file) {
     const bytes = await load();
     if (bytes === "gone" || bytes === "not_found") {
@@ -154,8 +154,8 @@ export async function keptFile(tx: Tx, id: string): Promise<KeptFile | null> {
 }
 
 /** The stored file, or null when it is not there or only a part of it. */
-async function storedFile(deps: TakeDeps, kept: KeptFile | null) {
-  const bytes = kept && (await deps.files.get(kept.path));
+export async function storedFile(storage: BillFiles, kept: KeptFile) {
+  const bytes = await storage.get(kept.path);
   return bytes && sha256Of(bytes) === kept.sha256 ? { ...kept, bytes } : null;
 }
 

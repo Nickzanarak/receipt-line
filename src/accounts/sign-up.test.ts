@@ -178,14 +178,17 @@ describe("signing up", () => {
   });
 });
 
-test("the app can call the two functions, but not the helpers behind them", async () => {
+test("the app can call what it needs, but not the helpers behind them", async () => {
   const { rows } = await db.execute(sql`
     select proname as name from pg_proc
     where pronamespace = 'private'::regnamespace and has_function_privilege('app', oid, 'execute')
     order by proname`);
   expect(rows.map((row) => row.name)).toEqual([
     "allowed_business_ids",
+    // These two refuse whoever is not our timer, see purge.test.ts.
+    "businesses_with_chores",
     "current_user_id",
+    "delete_business",
     "join_waiting_list",
     "sign_up",
   ]);

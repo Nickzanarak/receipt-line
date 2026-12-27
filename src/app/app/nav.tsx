@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChartIcon, ListIcon, PlusIcon } from "@/components/icons";
+import { ChartIcon, ListIcon, PlusIcon, SettingsIcon } from "@/components/icons";
 
 const ADD = "/app/entries/new";
 const PAGES = [
   { href: "/app", label: "ภาพรวม", Icon: ChartIcon, isHere: (path: string) => path === "/app" },
   { href: ADD, label: "เพิ่ม", Icon: PlusIcon, isHere: (path: string) => path === ADD },
   { href: "/app/entries", label: "รายการ", Icon: ListIcon, isHere: (path: string) => path.startsWith("/app/entries") && path !== ADD },
+  { href: "/app/settings", label: "ตั้งค่า", Icon: SettingsIcon, isHere: (path: string) => /^\/app\/(settings|trash)/.test(path) },
 ];
 
 export const Nav = () => <NavLinks path={usePathname()} />;

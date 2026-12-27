@@ -23,25 +23,18 @@ const inMonth = (month: string) => (month ? `/app?month=${month}` : "/app");
 
 export default function OverviewPage({ searchParams }: PageProps<"/app">) {
   return (
-    <>
-      <Suspense
-        fallback={
-          <>
-            <h1 className="text-2xl font-bold">ภาพรวม</h1>
-            <p role="status" className="mt-4">
-              กำลังโหลด…
-            </p>
-          </>
-        }
-      >
-        <Overview searchParams={searchParams} />
-      </Suspense>
-      <form action="/api/auth/logout" method="post" className="mt-6 text-center">
-        <button type="submit" className="min-h-11 px-4 text-quiet underline">
-          ออกจากระบบ
-        </button>
-      </form>
-    </>
+    <Suspense
+      fallback={
+        <>
+          <h1 className="text-2xl font-bold">ภาพรวม</h1>
+          <p role="status" className="mt-4">
+            กำลังโหลด…
+          </p>
+        </>
+      }
+    >
+      <Overview searchParams={searchParams} />
+    </Suspense>
   );
 }
 

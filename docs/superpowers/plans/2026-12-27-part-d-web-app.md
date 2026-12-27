@@ -208,6 +208,8 @@ housekeeping(deps: { db; files }, now?: Date): Promise<{ purged: number; adopted
 - `private.businesses_with_chores()` returns IDs only: something in the trash for more than 30 days, a file in `/web/` for more than 3 hours without an entry, or `delete_after` in the past. `SECURITY DEFINER`, and only when `app.queue` is `on`.
 - `private.delete_business(uuid)`: refuses unless `delete_after` is in the past. Deletes the messages of its people from `inbound_events`, empties `name` and `contact` in its invite and in those of its people, then deletes the business and the people who belong to no other. `SECURITY DEFINER`, `EXECUTE` for `app`.
 
+**As built:** `trashOf` and `housekeeping` take no `now`: the clock of the database decides, in the policies and here alike. An entry past its 30 days is hidden everywhere (`isExpired` in `src/entries/entry.ts`), not only from restoring. `housekeeping` also closes accounts already, although nobody can set `delete_after` before Task 8. `/app/settings` exists with links to both pages, and the logout moved there from the overview.
+
 **Decisions:**
 - Names up to 40 letters, spaces trimmed, unique per side. `อื่นๆ` can be neither renamed nor removed: everything falls back to it.
 - Removing a category moves its entries, also those in the trash, to `อื่นๆ` in the same transaction, with one `audit_log` row for the business. The question before it names how many.
@@ -215,8 +217,8 @@ housekeeping(deps: { db; files }, now?: Date): Promise<{ purged: number; adopted
 - One business that fails does not stop the others. The log carries counts and codes only.
 - Runs in the nightly timer after `workNow`. `daysLeft` counts down from 30, and an entry past its time cannot be restored although the timer has not come yet.
 
-- [ ] **Step 1: Failing tests:** the 30th and 31st category; a name that differs only in spaces; removing one with entries on both sides of the trash; another business's category; 29 days and 23 hours stays, 30 days goes; the storage failing keeps the row; a shared file stays; a web file without an entry becomes one, and a row without a file goes; `businesses_with_chores` gives nothing without the queue scope; `delete_business` refuses before its time. `schema.test.ts` covers the new column and grants.
-- [ ] **Step 2–4** as in Task 2, and run the migration against a copy with rows from before. Commit `feat: categories, trash and deleting for good`.
+- [x] **Step 1: Failing tests:** the 30th and 31st category; a name that differs only in spaces; removing one with entries on both sides of the trash; another business's category; 29 days and 23 hours stays, 30 days goes; the storage failing keeps the row; a shared file stays; a web file without an entry becomes one, and a row without a file goes; `businesses_with_chores` gives nothing without the queue scope; `delete_business` refuses before its time. `schema.test.ts` covers the new column and grants.
+- [x] **Step 2–4** as in Task 2, and run the migration against a copy with rows from before. Commit `feat: categories, trash and deleting for good`.
 
 ### Task 7: Excel (D7)
 

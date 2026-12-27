@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull, not, sql } from "drizzle-orm";
 import type { Actor } from "@/auth/actor";
 import { categories, files, transactions } from "@/db/schema";
 import type { Tx } from "@/db/scope";
@@ -41,9 +41,15 @@ export function toView({ entry, category }: { entry: EntryRow; category: string 
   return { id, status, direction, kind, ...printed, paid, doubts, category, deleted: deletedAt !== null };
 }
 
+/** How long an entry stays in the trash. */
+export const KEEP_DAYS = 30;
+/** Its time in the trash is over. Our timer deletes it for good in the next night, and until then it is hidden. */
+export const isExpired = sql`coalesce(${transactions.deletedAt} <= now() - make_interval(days => ${KEEP_DAYS}), false)`;
+const thisOne = (id: string) => and(eq(transactions.id, id), not(isExpired));
+
 /** Null when it does not exist, was deleted for good, or is not theirs. */
 export async function getEntry(tx: Tx, id: string): Promise<EntryView | null> {
-  const [row] = await views(tx).where(eq(transactions.id, id));
+  const [row] = await views(tx).where(thisOne(id));
   return row ? toView(row) : null;
 }
 
@@ -73,7 +79,7 @@ export async function getFullEntry(tx: Tx, id: string): Promise<FullEntry | null
     .from(transactions)
     .innerJoin(categories, eq(categories.id, transactions.categoryId))
     .leftJoin(files, eq(files.id, transactions.fileId))
-    .where(eq(transactions.id, id));
+    .where(thisOne(id));
   if (!row) return null;
   const { vendorTaxId, branch, subtotal, discount, wht, hasTaxInvoice } = row.entry;
   const { createdAt, updatedAt, deletedAt } = row.entry;
@@ -87,7 +93,7 @@ export async function fileOf(tx: Tx, entryId: string): Promise<{ path: string; m
     .select({ path: files.storagePath, mediaType: files.mediaType })
     .from(transactions)
     .innerJoin(files, eq(files.id, transactions.fileId))
-    .where(eq(transactions.id, entryId));
+    .where(thisOne(entryId));
   return file ?? null;
 }
 

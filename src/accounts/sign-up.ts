@@ -4,7 +4,7 @@ import { DEFAULT_CATEGORIES } from "@/accounts/default-categories";
 import { normalizeCode } from "@/accounts/invites";
 import { POLICY_VERSIONS } from "@/accounts/policies";
 import type { Identity } from "@/auth/session";
-import { type Db, withScope } from "@/db/scope";
+import { type Db, rowsOf, withScope } from "@/db/scope";
 import { isValidThaiTaxId, normalizeTaxId } from "@/lib/tax-id";
 
 export const BUSINESS_TYPES = ["ร้านอาหาร/เครื่องดื่ม", "ค้าขาย", "ขายออนไลน์", "บริการ", "ฟรีแลนซ์", "อื่นๆ"];
@@ -104,11 +104,8 @@ export async function joinWaitingList(
   return { ok: true };
 }
 
-/** The two drivers we use give rows in a different shape. */
-async function call<T>(db: Db, identity: Identity, statement: SQL): Promise<T[]> {
-  const result = await withScope(db, { identity }, (tx) => tx.execute(statement));
-  return (Array.isArray(result) ? result : (result as { rows: unknown[] }).rows) as T[];
-}
+const call = async <T>(db: Db, identity: Identity, statement: SQL): Promise<T[]> =>
+  rowsOf<T>(await withScope(db, { identity }, (tx) => tx.execute(statement)));
 
 /** The first thing that is wrong with each field. */
 function invalid(error: z.ZodError): Invalid {

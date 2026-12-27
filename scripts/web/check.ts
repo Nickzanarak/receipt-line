@@ -1,6 +1,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, rm } from "node:fs/promises";
+import { eq } from "drizzle-orm";
 import { PDFDocument } from "pdf-lib";
 import { type Page, chromium } from "playwright-core";
 import sharp from "sharp";
@@ -73,10 +74,14 @@ async function main() {
       { name: "entry-deleted", path: `/app/entries/${one.deleted}`, userId: shop.userId },
       { name: "entry-of-nobody", path: `/app/entries/${crypto.randomUUID()}`, userId: shop.userId },
       { name: "add", path: "/app/entries/new", userId: shop.userId },
+      { name: "settings", path: "/app/settings", userId: shop.userId },
+      { name: "categories", path: "/app/settings/categories", userId: shop.userId },
+      { name: "trash", path: "/app/trash", userId: shop.userId },
+      { name: "trash-empty", path: "/app/trash", userId: empty.userId },
       { name: "new-customer", path: "/app/entries", userId: empty.userId },
     ];
-    // One after the other: the first visit to a page builds it.
-    for (const [size, viewport] of Object.entries(SIZES)) {
+    // Both at the same time. Only the phone changes anything, after it has seen every page.
+    const visit = async ([size, viewport]: [string, { width: number; height: number }]) => {
       const page = await browser.newPage({ viewport });
       page.on("console", (message) => {
         if (message.type() === "error") problems.push(`${page.url()} (${size}): ${message.text()}`);
@@ -90,15 +95,17 @@ async function main() {
         }
         await page.goto(SITE + path, { waitUntil: "networkidle" });
         problems.push(...(await problemsOf(page)).map((problem) => `${name} (${size}): ${problem}`));
-        await page.screenshot({ path: `${PICTURES}/${name}-${size}.png`, fullPage: /^(entry-|add|home)/.test(name) });
+        await page.screenshot({ path: `${PICTURES}/${name}-${size}.png`, fullPage: /^(entry-|add|home|categories)/.test(name) });
       }
       if (size === "phone") {
         problems.push(...(await walkThroughList(page, shop.userId)));
         problems.push(...(await correctEntry(page, shop.userId, one.tax)));
         problems.push(...(await addEntries(page, shop.userId, bill)));
+        problems.push(...(await changeCategories(page)));
       }
       await page.close();
-    }
+    };
+    await Promise.all(Object.entries(SIZES).map(visit));
   } finally {
     await browser.close();
     if (process.platform === "win32") {
@@ -240,6 +247,40 @@ async function addEntries(page: Page, userId: string, known: Uint8Array): Promis
   return problems;
 }
 
+/** Adds, renames and removes a category, then takes an entry out of the trash. */
+async function changeCategories(page: Page): Promise<string[]> {
+  const problems: string[] = [];
+  const see = async (text: string, state: "visible" | "detached" = "visible") => {
+    await page.getByText(text).first().waitFor({ state, timeout: 8000 }).catch(() => problems.push(`categories: "${text}" is not ${state}`));
+  };
+  await page.goto(`${SITE}/app/settings/categories`, { waitUntil: "networkidle" });
+  const field = page.getByLabel("เพิ่มหมวดรายจ่าย");
+  const add = page.locator("form", { has: field }).getByRole("button", { name: "เพิ่ม" });
+  await field.fill("ค่าเช่า");
+  await add.click();
+  await see("มีหมวดชื่อนี้แล้ว");
+  await field.fill("ค่าน้ำแข็ง");
+  await add.click();
+  await see("ค่าน้ำแข็ง");
+  await page.getByRole("button", { name: "แก้ไขหมวด ค่าน้ำแข็ง" }).click();
+  await page.getByLabel("ชื่อใหม่ของหมวด ค่าน้ำแข็ง").fill("น้ำแข็งและน้ำดื่ม");
+  await page.getByRole("button", { name: "บันทึก" }).click();
+  await see("น้ำแข็งและน้ำดื่ม");
+  await page.getByRole("button", { name: "แก้ไขหมวด ค่าเช่า" }).click();
+  await page.getByRole("button", { name: "ลบหมวดนี้" }).click();
+  await see("จะย้ายไปหมวดอื่นๆ");
+  problems.push(...(await problemsOf(page)).map((problem) => `categories: ${problem}`));
+  await page.screenshot({ path: `${PICTURES}/categories-removing-phone.png` });
+  await page.getByRole("button", { name: "ลบหมวด", exact: true }).click();
+  await see("ลบหมวด “ค่าเช่า”", "detached");
+  if (await page.getByRole("button", { name: "แก้ไขหมวด ค่าเช่า" }).count()) problems.push("categories: it is still there");
+
+  await page.goto(`${SITE}/app/trash`, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: /กู้คืน/ }).first().click();
+  await see("ไม่มีรายการในถังขยะ");
+  return problems;
+}
+
 const filePath = (businessId: string, type: string) => `${businessId}/check.${type}`;
 
 /** A shop with 60 entries of every kind, and one that has just signed up. */
@@ -257,6 +298,8 @@ async function fill(db: Awaited<ReturnType<typeof createTestDb>>) {
       ),
     )
     .returning();
+  // The last one, as after signing up.
+  await db.update(schema.categories).set({ position: 99 }).where(eq(schema.categories.name, "อื่นๆ"));
   const categoryId = (name: string) => added.find((category) => category.name === name)?.id;
 
   const drawing = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800"><rect width="600" height="800" fill="#7c5a3c"/>

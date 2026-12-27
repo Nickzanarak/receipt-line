@@ -1,11 +1,11 @@
 import { isDeepStrictEqual } from "node:util";
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, eq, gt, not, sql } from "drizzle-orm";
 import { union } from "drizzle-orm/pg-core";
 import { auditLog, channelMessages, files, transactions } from "@/db/schema";
 import type { Tx } from "@/db/scope";
 import { applyChange, type Change, type Changeable } from "@/entries/apply-change";
 import { categoriesOf, findCategory, pickCategory } from "@/entries/categories";
-import { type EntryRow, type EntryView, getEntry, type Who } from "@/entries/entry";
+import { type EntryRow, type EntryView, getEntry, isExpired, type Who } from "@/entries/entry";
 
 export type Changed =
   /**
@@ -149,7 +149,7 @@ export async function lock(tx: Tx, { businessId }: Who, id: string): Promise<Ent
   const [row] = await tx
     .select()
     .from(transactions)
-    .where(and(eq(transactions.businessId, businessId), eq(transactions.id, id)))
+    .where(and(eq(transactions.businessId, businessId), eq(transactions.id, id), not(isExpired)))
     .for("update");
   return row ?? null;
 }

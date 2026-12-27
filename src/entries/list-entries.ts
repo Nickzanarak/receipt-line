@@ -61,6 +61,14 @@ export async function listEntries(
   return { entries: found.map(toListed), ...sums };
 }
 
+/** Any entries as a list shows them, with when they were deleted. */
+export async function listedRows(tx: Tx, where: SQL | undefined, order: SQL[], most: number) {
+  const found = await rows(tx, where)
+    .orderBy(...order)
+    .limit(most);
+  return found.map((row) => ({ entry: toListed(row), deletedAt: row.entry.deletedAt }));
+}
+
 const toListed = (row: Parameters<typeof toView>[0] & { mediaType: string | null }): ListedEntry => ({
   ...toView(row),
   picture: row.mediaType?.startsWith("image/") ?? false,
