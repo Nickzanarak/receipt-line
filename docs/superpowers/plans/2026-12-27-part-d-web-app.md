@@ -272,7 +272,7 @@ Actor gains closesOn: Date | null, and may not add while it is set
 
 ### After the last task
 
-- [ ] Whole suite, typecheck, lint, build, `npm run web:check`. Break the rules in Review Focus one at a time and see a test fail.
-- [ ] Update the overview plan and `README.md`. Push to `main`; read `/api/cron/work` once after the migration.
+- [x] Whole suite, typecheck, lint, build, `npm run web:check`. Break the rules in Review Focus one at a time and see a test fail.
+- [x] Update the overview plan and `README.md`. Push to `main`; read `/api/cron/work` once after the migration. Done on 28 Dec 2026, with an invented shop on the test site that was downloaded, closed and deleted.
 - [ ] With the owner on the real phone: open from the LINE menu, correct an entry, upload a photo, download Excel inside LINE.
 - [ ] Independent review of the whole part.
