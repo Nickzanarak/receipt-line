@@ -1,13 +1,13 @@
 import type { ComponentProps, ReactNode } from "react";
 
 // The margin keeps the label in view when the page jumps to a field.
-const BOX = "mt-1 w-full scroll-mt-24 rounded-lg border border-neutral-400 bg-white px-3 py-2 text-base";
+const BOX = "mt-1 w-full scroll-mt-24 rounded-control border border-field bg-card px-3 py-2 text-base";
 
 /** Text under a field that says what is wrong with it. */
 export function Problem({ id, children }: { id?: string; children?: ReactNode }) {
   if (!children) return null;
   return (
-    <p id={id} role="alert" className="mt-1 text-sm text-red-700">
+    <p id={id} role="alert" className="mt-1 text-sm text-problem">
       {children}
     </p>
   );
@@ -26,7 +26,7 @@ export function TextField({
         {label}
       </label>
       {hint && (
-        <p id={`${name}-hint`} className="text-sm text-neutral-600">
+        <p id={`${name}-hint`} className="text-sm text-quiet">
           {hint}
         </p>
       )}
@@ -79,7 +79,7 @@ export function SubmitButton({ pending, children }: { pending: boolean; children
     <button
       type="submit"
       disabled={pending}
-      className="w-full rounded-lg bg-neutral-900 px-4 py-3 font-semibold text-white disabled:opacity-60"
+      className="w-full rounded-control bg-brand px-4 py-3 font-semibold text-white disabled:opacity-60"
     >
       {pending ? "กำลังบันทึก…" : children}
     </button>

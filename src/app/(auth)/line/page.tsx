@@ -34,7 +34,7 @@ export default function InsideLinePage() {
       <button
         type="button"
         onClick={() => window.location.reload()}
-        className="mt-6 w-full rounded-lg bg-neutral-900 px-4 py-3 font-semibold text-white"
+        className="mt-6 w-full rounded-control bg-brand px-4 py-3 font-semibold text-white"
       >
         ลองอีกครั้ง
       </button>

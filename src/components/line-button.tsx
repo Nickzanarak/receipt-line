@@ -5,7 +5,7 @@ export function LineButton({ next = null, children }: { next?: string | null; ch
   return (
     <a
       href={webLogin(next)}
-      className="mt-6 block rounded-lg bg-[#06C755] px-4 py-3 text-center font-semibold text-white"
+      className="mt-6 block rounded-control bg-[#06C755] px-4 py-3 text-center font-semibold text-white"
     >
       {children}
     </a>

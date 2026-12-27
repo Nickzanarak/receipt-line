@@ -1,1 +1,43 @@
 @import "tailwindcss";
+@import "@fontsource/ibm-plex-sans-thai-looped/400.css";
+@import "@fontsource/ibm-plex-sans-thai-looped/600.css";
+@import "@fontsource/ibm-plex-sans-thai-looped/700.css";
+
+/*
+  The look of the cards in the LINE chat, whose colours are in
+  src/channels/line/card.ts. look.test.ts checks that all text can be read.
+*/
+@theme {
+  --color-paper: #dff1ed;
+  --color-card: #ffffff;
+  --color-ink: #1f2937;
+  --color-quiet: #4b5563;
+  --color-line: #e3ece9;
+  --color-field: #6f918b;
+  --color-brand: #0f766e;
+  --color-income: #1d4ed8;
+  --color-expense: #1f2937;
+  /* Something a person should look at. */
+  --color-check: #92400e;
+  --color-check-paper: #fef3c7;
+  /* Something that went wrong. */
+  --color-problem: #b42318;
+
+  --font-body: "IBM Plex Sans Thai Looped", system-ui, sans-serif;
+  --radius-card: 1.25rem;
+  --radius-control: 0.875rem;
+}
+
+@layer base {
+  body {
+    @apply bg-paper font-body text-ink;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-income);
+    outline-offset: 2px;
+  }
+  button:not(:disabled),
+  select {
+    cursor: pointer;
+  }
+}

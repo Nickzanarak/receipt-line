@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { LineButton } from "@/components/line-button";
+import { Notice } from "@/components/notice";
 
 const PROBLEMS: Record<string, string> = {
   expired: "หมดเวลาเข้าสู่ระบบ หรือเปิดไว้หลายหน้า กรุณาลองอีกครั้ง",
@@ -14,7 +15,7 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
       <Suspense fallback={<LineButton>เข้าสู่ระบบด้วย LINE</LineButton>}>
         <Login searchParams={searchParams} />
       </Suspense>
-      <p className="mt-4 text-sm text-neutral-600">
+      <p className="mt-4 text-sm text-quiet">
         ยังไม่เคยใช้? กดปุ่มเดียวกันนี้ แล้วสมัครด้วยรหัสเชิญ
       </p>
     </>
@@ -27,9 +28,9 @@ async function Login({ searchParams }: Pick<PageProps<"/login">, "searchParams">
   return (
     <>
       {message && (
-        <p role="alert" className="mt-4 rounded-lg bg-amber-100 px-4 py-3 text-amber-950">
+        <Notice role="alert" className="mt-4">
           {message}
-        </p>
+        </Notice>
       )}
       <LineButton next={typeof next === "string" ? next : null}>เข้าสู่ระบบด้วย LINE</LineButton>
     </>

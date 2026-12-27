@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
+import { Sheet } from "@/components/sheet";
 
 export default function AuthLayout({ children }: { children: ReactNode }) {
-  return <main className="mx-auto max-w-sm px-4 py-12">{children}</main>;
+  return <Sheet>{children}</Sheet>;
 }

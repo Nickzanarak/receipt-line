@@ -6,7 +6,7 @@ export default function WaitingPage() {
   return (
     <>
       <h1 className="text-2xl font-semibold">ลงชื่อรอคิว</h1>
-      <p className="mt-2 text-neutral-600">ช่วงแรกเปิดรับจำนวนจำกัด ผู้ที่ลงชื่อไว้จะได้รหัสเชิญตามคิว</p>
+      <p className="mt-2 text-quiet">ช่วงแรกเปิดรับจำนวนจำกัด ผู้ที่ลงชื่อไว้จะได้รหัสเชิญตามคิว</p>
       <Suspense fallback={<p role="status">กำลังโหลด…</p>}>
         <Waiting />
       </Suspense>

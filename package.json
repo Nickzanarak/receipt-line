@@ -21,6 +21,7 @@
     "line:setup": "tsx --env-file=.env.online scripts/line/connect.ts",
     "invites": "tsx scripts/invites.ts",
     "invites:online": "tsx --env-file=.env.online scripts/invites.ts",
+    "web:check": "tsx scripts/web/check.ts",
     "online:setup": "tsx scripts/online/setup.ts"
   },
   "dependencies": {
@@ -42,6 +43,7 @@
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.4",
     "@electric-sql/pglite-socket": "^0.3.5",
+    "@fontsource/ibm-plex-sans-thai-looped": "^6.0.0",
     "@fontsource/itim": "^5.3.1",
     "@fontsource/mali": "^5.3.1",
     "@fontsource/sarabun": "^5.3.1",

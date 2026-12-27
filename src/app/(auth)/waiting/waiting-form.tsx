@@ -23,7 +23,7 @@ export function WaitingForm({ name }: { name: string }) {
         autoComplete="off"
         {...field("contact")}
       />
-      <p className="text-sm text-neutral-600">
+      <p className="text-sm text-quiet">
         เราเก็บชื่อและช่องทางติดต่อนี้ตาม
         <a href="/privacy" target="_blank" className="underline">
           นโยบายข้อมูลส่วนบุคคล
