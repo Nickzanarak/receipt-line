@@ -42,7 +42,7 @@ const migrationsOf = async (tx: Tx) =>
   rowsOf<{ hash: string }>(await tx.execute(sql`select hash from drizzle.__drizzle_migrations order by id`)).map(({ hash }) => hash);
 
 /** Without this, a login that may not see every row would silently copy only some. */
-const seeEverything = (tx: Tx) => tx.execute(sql`set local row_security = off`);
+export const seeEverything = (tx: Tx) => tx.execute(sql`set local row_security = off`);
 
 export async function takeSnapshot(db: Db): Promise<Snapshot> {
   return db.transaction(

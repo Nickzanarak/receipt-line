@@ -3,6 +3,7 @@ name: Check and deploy
 on:
   push:
 
+# The actions are named by commit, because a tag can be moved to other code.
 permissions:
   contents: read
 
@@ -17,8 +18,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -41,15 +42,12 @@ jobs:
       VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
       VERCEL_CONFIG: ${{ github.ref == 'refs/heads/production' && 'vercel.live.json' || 'vercel.json' }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run db:migrate
-        env:
-          DATABASE_ADMIN_URL: ${{ secrets.DATABASE_ADMIN_URL }}
       # Says which setting is wrong, never what is in it.
       - name: Check the keys for Vercel
         env: &vercel-login # Only for the steps that need it, not for those that install packages.
@@ -68,7 +66,7 @@ jobs:
       # The end of a failed command becomes a note that can be read without logging in.
       - name: Prepare the Vercel tool
         run: |
-          npm install --global vercel@69
+          npm install --global vercel@69.10.0
           cat > "$RUNNER_TEMP/run-vercel" <<'SCRIPT'
           #!/usr/bin/env bash
           set -o pipefail
@@ -83,6 +81,10 @@ jobs:
       - name: Build for Vercel
         env: *vercel-login
         run: '"$RUNNER_TEMP/run-vercel" build --prod'
+      # Only once the build is ready: what stops a build must not leave new tables behind old code.
+      - run: npm run db:migrate
+        env:
+          DATABASE_ADMIN_URL: ${{ secrets.DATABASE_ADMIN_URL }}
       - name: Deploy to Vercel
         env: *vercel-login
         run: '"$RUNNER_TEMP/run-vercel" deploy --prebuilt --prod'

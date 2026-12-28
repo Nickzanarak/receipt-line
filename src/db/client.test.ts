@@ -1,6 +1,7 @@
 import { getTableName, is, sql } from "drizzle-orm";
 import { PgTable } from "drizzle-orm/pg-core";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
+import { POLICY_VERSIONS } from "@/accounts/policies";
 import { createInvite } from "@/accounts/invites";
 import { joinWaitingList, signUp } from "@/accounts/sign-up";
 import { findActor, sessionFor } from "@/auth/actor";
@@ -74,7 +75,7 @@ describe("over real connections", () => {
     const identity = { channel: "line" as const, externalId: "U1", name: "มาลี" };
     await joinWaitingList(db, identity, { name: "มาลี", contact: "081" });
     const code = await createInvite(db);
-    const form = { code, name: "มาลี", businessName: "ร้านมาลี", vat: "yes", terms: "on", privacy: "on" };
+    const form = { code, name: "มาลี", businessName: "ร้านมาลี", vat: "yes", ...POLICY_VERSIONS };
     const [first, second] = await Promise.all([signUp(db, identity, form), signUp(db, identity, form)]);
     expect(first).toMatchObject({ ok: true });
     expect(second).toEqual(first);

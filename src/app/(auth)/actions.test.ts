@@ -1,5 +1,6 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import { createInvite } from "@/accounts/invites";
+import { POLICY_VERSIONS } from "@/accounts/policies";
 import { findActor } from "@/auth/actor";
 import { openSession, SESSION_COOKIE, type Session, sessionCookie } from "@/auth/session";
 import * as schema from "@/db/schema";
@@ -48,8 +49,7 @@ const signUpForm = async () => ({
   businessName: "ร้านกาแฟมาลี",
   vat: "yes",
   taxId: "0105561234560",
-  terms: "on",
-  privacy: "on",
+  ...POLICY_VERSIONS,
 });
 const waitingForm = { name: "มาลี มีสุข", contact: "081-234-5678" };
 
@@ -64,6 +64,15 @@ test("a wrong code is explained, and nothing that was typed is lost", async () =
   const form = { ...(await signUpForm()), code: "ABCDE-FGHJK" };
   expect(await send(submitSignUp, form)).toEqual({ values: form, fields: { code: expect.any(String) } });
   expect(await openSession(jar.get(SESSION_COOKIE))).toHaveProperty("identity");
+});
+
+test("nobody accepts a text that is not on the site any more, or none", async () => {
+  const form = await signUpForm();
+  expect((await send(submitSignUp, { ...form, terms: "draft-0" })).fields).toEqual({ terms: expect.stringContaining("ฉบับใหม่") });
+  const { privacy, ...rest } = form;
+  expect(privacy).toBe(POLICY_VERSIONS.privacy);
+  expect((await send(submitSignUp, rest)).fields).toEqual({ privacy: expect.stringContaining("ต้องยอมรับ") });
+  expect(await db.$count(schema.consents)).toBe(2);
 });
 
 test("somebody without a code gets on the waiting list", async () => {

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Incoming } from "@/chat/types";
+import { storable } from "@/lib/storable";
 
 const EventSchema = z.object({
   type: z.string(),
@@ -60,6 +61,3 @@ function contentOf({ type, message, postback, unsend }: Event): Content | null {
       return null;
   }
 }
-
-/** Postgres refuses these two, and with them every other event of the same delivery. */
-const storable = (text: string) => text.replaceAll("\0", "").toWellFormed();

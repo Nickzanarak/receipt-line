@@ -3,21 +3,21 @@ import type { Env } from "../../src/lib/env";
 import { supabaseFiles } from "../../src/storage/bill-files";
 import { createTestDb } from "../../tests/helpers/db";
 import { projectUrl, readable } from "../online/settings";
-import { backUp } from "./backup";
-import { checkCopy, restore } from "./restore";
+import { backUp, dumpsIn } from "./backup";
+import { checkCopy, restore, restorePictures } from "./restore";
 import { type BackupStore, folderStore, s3Store } from "./store";
+import { wanted } from "./words";
 
 /**
- * tsx --env-file=… scripts/backup/run.ts copy|check|restore [--folder private/…] [--from database/…]
+ * tsx --env-file=… scripts/backup/run.ts …
  *
- * copy     copies the database and the new pictures
- * check    puts the newest copy into a database in memory and throws that away
- * restore  fills an empty database and storage, those of the env file
+ * copy              copies the database and the new pictures, and checks the copy
+ * check             puts the newest copy into a database in memory and throws that away
+ * restore [name]    fills an empty database and storage, those of the env file
+ * restore-pictures  brings back what "restore" could not, when the line was bad
  *
- * Prints numbers only: the logs of our repository are public.
+ * With BACKUP_FOLDER, copies are in a folder of this computer. Prints numbers only: the logs of our repository are public.
  */
-const after = (name: string) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
-
 function need(env: Env, name: string): string {
   const value = env[name];
   if (!value) throw new Error(`${name} is not set`);
@@ -25,8 +25,7 @@ function need(env: Env, name: string): string {
 }
 
 function openStore(env: Env): BackupStore {
-  const folder = after("--folder");
-  if (folder) return folderStore(folder);
+  if (env.BACKUP_FOLDER) return folderStore(env.BACKUP_FOLDER);
   return s3Store({
     endpoint: need(env, "BACKUP_ENDPOINT"),
     bucket: need(env, "BACKUP_BUCKET"),
@@ -35,21 +34,27 @@ function openStore(env: Env): BackupStore {
   });
 }
 
-async function run(what: string | undefined, env: Env) {
+async function run(words: string[], env: Env) {
+  const { what, from } = wanted(words);
   const store = openStore(env);
-  if (what === "check") return checkCopy({ db: await createTestDb(), store });
-  if (what !== "copy" && what !== "restore") throw new Error("Say what to do: copy, check or restore");
+  const check = async () => checkCopy({ db: await createTestDb(), store });
+  if (what === "check") return check();
   const address = need(env, "DATABASE_ADMIN_URL");
   const files = supabaseFiles({ url: projectUrl(address), key: need(env, "SUPABASE_SECRET_KEY") });
   const db = connect(readable(address));
   try {
-    return what === "copy" ? await backUp({ db, files, store }) : await restore({ db, files, store, from: after("--from") });
+    if (what === "copy") return await backUp({ db, files, store, check });
+    if (what === "restore-pictures") return await restorePictures({ db, files, store });
+    const dump = from ?? (await dumpsIn(store)).at(-1);
+    // Before anything is written, so that the wrong one can still be stopped.
+    if (dump) console.log(`bringing back ${dump}`);
+    return await restore({ db, files, store, from: dump });
   } finally {
     await db.$client.end();
   }
 }
 
-run(process.argv[2], process.env)
+run(process.argv.slice(2), process.env)
   .then(({ problems, ...counts }) => {
     console.log(Object.entries(counts).map(([name, value]) => `${name}: ${value}`).join("\n"));
     for (const problem of new Set(problems)) console.log(`${problems.filter((other) => other === problem).length} × ${problem}`);

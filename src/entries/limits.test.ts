@@ -72,8 +72,10 @@ describe("the budget for the AI of a day", () => {
   afterEach(() => setBudget(1));
 
   test("is one for all customers, and begins anew at midnight in Thailand", async () => {
-    await spend(5, new Date(startOfDay(todayInBangkok()).getTime() - 1000));
-    await spend(0.999999);
+    // Both sides of midnight, so that at any hour a day of another time zone is noticed.
+    const midnight = startOfDay(todayInBangkok()).getTime();
+    await spend(5, new Date(midnight - 1000));
+    await spend(0.999999, new Date(midnight));
     expect(await reached()).toBeNull();
     await spend(0.000001);
     expect(await reached()).toBe("budget");

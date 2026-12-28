@@ -135,3 +135,24 @@
 
 - 28 Dec 2026: the test site was copied into a folder on this computer and brought back into an empty database: 52 rows in 16 tables equal (except the time of the backup itself), the picture equal byte by byte. The copy is deleted. R2 itself and the nightly job have not run yet: they wait for the account.
 - The deployment of the branch `production` has not run yet either.
+
+### What the review found
+
+Fixed, each with a test that failed before where a test can see it:
+
+- **A live build without `SITE_ADDRESS` passed as the test site**, drafts and test bot included. `next.config.ts` now knows from `VERCEL_CONFIG` that it builds for customers, and `live:setup` names every empty value. Blank names, the test bot and versions that are no date count as missing.
+- **The front page promised that only the marked field needs a look.** The AI can be wrong without knowing. Text and preview picture say to look at the amount every time.
+- **Bringing back an older copy brought back the newest**, because npm in PowerShell keeps words that begin with `--`. Commands take plain words, refuse the rest, and name the copy before they write.
+- **One bad picture stopped the whole backup, or left a restore that could not be continued.** Each picture is tried three times and then reported; the entries are copied first; `restore-pictures` fetches what is missing.
+- **A copy counted as good before anybody had tried it.** Now it is brought back in memory before older ones are removed, with a look into 20 pictures, and the owner's page shows what is wrong.
+- **The rehearsal overwrote the files of the live system.** It has its own: `rehearse:setup`, `rehearse:restore`.
+- **The timer would never have run**, as GitHub only starts timers from the default branch. This is a step in `docs/setup-live.md`.
+- The policy (`draft-3`) names what it left out: LINE IDs of everybody who writes, undelivered answers, unsent pictures, what the owner's page shows, where Cloudflare and LINE are. `policy-texts.test.ts` wants a new version for every change of the text.
+- What is accepted is the version that was on the screen. A cancelled login remembers the page. `/waiting` says when somebody is on the list already.
+- Deploying builds first and changes tables after. The nightly backup uses the code that is online, not one that waits for approval. Actions are pinned by commit. `strangers.test.ts` finds server actions anywhere in `src`.
+
+Left as it is:
+
+- White on LINE's green has a contrast of 2.3, less than the 4.5 of WCAG. It is LINE's own design for its button, which we have to follow.
+- A copy of the database is one text, which has room for about 200,000 bills. Long before that, `snapshot.ts` has to write line by line.
+- Not tried, because the accounts do not exist yet: the workflow `backup.yml`, Cloudflare R2, and the environment `production`.

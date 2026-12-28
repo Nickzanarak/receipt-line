@@ -1,8 +1,16 @@
 import type { z } from "zod";
 import { BillReadError, type ReadErrorCode, type Usage } from "@/bill/types";
+import { storable } from "@/lib/storable";
 
 /** Room for the answer plus any thinking the model does first. */
 export const MAX_OUTPUT_TOKENS = 16_000;
+
+/**
+ * What we note for a call that we stopped waiting for. The provider goes on
+ * working and may send its bill, but never tells us how much it was. Rather more
+ * than a usual bill (7,200 and 260), so that the daily budget sees such days.
+ */
+const UNKNOWN = { inputTokens: 9_000, outputTokens: 1_000 };
 
 /** Answers that mean: this file or request will never work. */
 const REFUSED_REQUEST = [400, 413, 422];
@@ -44,6 +52,8 @@ export async function askWithRetry<T>({ model, schema, timeoutMs, errors, ask }:
     } catch (error) {
       usage.ms = Date.now() - startedAt;
       if (error instanceof errors.APIConnectionTimeoutError) {
+        usage.inputTokens += UNKNOWN.inputTokens;
+        usage.outputTokens += UNKNOWN.outputTokens;
         throw new BillReadError(model, "timeout", usage);
       }
       if (error instanceof errors.APIError) {
@@ -72,7 +82,9 @@ export async function askWithRetry<T>({ model, schema, timeoutMs, errors, ask }:
 /** Models may wrap the JSON in a code fence or markers, so take the outermost braces. */
 function parseAnswer<T>(text: string, schema: z.ZodType<T>): { data: T } | null {
   try {
-    const json: unknown = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
+    const json: unknown = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1), (_, value) =>
+      typeof value === "string" ? storable(value) : value,
+    );
     const parsed = schema.safeParse(json);
     return parsed.success ? parsed : null;
   } catch {

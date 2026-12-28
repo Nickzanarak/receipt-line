@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { POLICY_VERSIONS } from "@/accounts/policies";
 import { type FormState, valuesOf } from "@/app/(auth)/form-state";
 import { submitSignUp } from "@/app/(auth)/sign-up/actions";
 import { BusinessFields } from "@/components/business-fields";
@@ -39,7 +40,8 @@ export function SignUpForm({ name, businessTypes }: { name: string; businessType
             <input
               type="checkbox"
               name={id}
-              defaultChecked={values[id] === "on"}
+              value={POLICY_VERSIONS[id]}
+              defaultChecked={values[id] === POLICY_VERSIONS[id]}
               aria-invalid={invalid(id)}
             />
             <span>

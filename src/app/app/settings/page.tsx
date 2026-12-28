@@ -4,6 +4,7 @@ import { currentActor } from "@/auth/current";
 import { RightIcon } from "@/components/icons";
 import { getDb } from "@/db/client";
 import { withScope } from "@/db/scope";
+import { KEEP_DAYS } from "@/entries/allowance";
 import { isServiceOwner } from "@/service/owner";
 
 export const metadata = { title: "ตั้งค่า" };
@@ -11,7 +12,7 @@ export const metadata = { title: "ตั้งค่า" };
 const PAGES = [
   { href: "/app/settings/business", title: "ข้อมูลธุรกิจ", about: "ชื่อ ประเภทธุรกิจ VAT และเลขผู้เสียภาษี" },
   { href: "/app/settings/categories", title: "หมวด", about: "เพิ่ม เปลี่ยนชื่อ หรือลบหมวดรายรับและรายจ่าย" },
-  { href: "/app/trash", title: "ถังขยะ", about: "กู้คืนรายการที่ลบไปไม่เกิน 30 วัน" },
+  { href: "/app/trash", title: "ถังขยะ", about: `กู้คืนรายการที่ลบไปไม่เกิน ${KEEP_DAYS} วัน` },
   { href: "/app/settings/everything", title: "โหลดข้อมูลทั้งหมด", about: "รายการทั้งหมดเป็น Excel พร้อมรูปบิลทุกใบ" },
   { href: "/app/settings/close", title: "ปิดบัญชี", about: "ลบข้อมูลทั้งหมดของธุรกิจนี้" },
 ];

@@ -4,7 +4,7 @@ import { type BillMediaType, mediaTypeOf } from "@/bill/prepare-file";
 import type { FailReason, ReadBill } from "@/bill/read-bill";
 import { files } from "@/db/schema";
 import { type Db, type Tx, withScope } from "@/db/scope";
-import { DUPLICATE, INCOMPLETE, noteUsage, SAVED } from "@/entries/ai-usage";
+import { DUPLICATE, INCOMPLETE, NOT_SAVED, noteUsage, SAVED } from "@/entries/ai-usage";
 import type { Who } from "@/entries/entry";
 import { billFileId, billPath, type FileSource } from "@/entries/file-id";
 import { billLimits, type Limits, markOf } from "@/entries/limits";
@@ -17,7 +17,9 @@ import {
   saveSameFile,
   unreadBill,
 } from "@/entries/save-bill";
+import { logError } from "@/lib/log";
 import { todayInBangkok } from "@/lib/thai-date";
+import { isBudgetUsed } from "@/service/budget";
 import type { BillFiles } from "@/storage/bill-files";
 
 export interface TakeDeps {
@@ -105,6 +107,12 @@ export async function takeBill(
 
   // The day on which it was sent. We may only get to it on the next.
   const today = todayInBangkok(new Date(message.at));
+  // It has waited since before the budget was used up. The budget is for these too,
+  // and at 0 the owner wants no call at all.
+  if (kept && (await asThem((tx) => isBudgetUsed(tx)))) {
+    if (!options.lastTry) return { kind: "later", reason: "budget" };
+    return { kind: "saved", ...(await asThem((tx) => saveBill(tx, who, source, unreadBill(today)))) };
+  }
   const result = await deps.readBill(bytes, await asThem((tx) => readContextOf(tx, businessId, today)));
   const note = (outcome: string) => asThem((tx) => noteUsage(tx, businessId, result.usage, outcome));
   const save = async (bill: SavedBill, outcome: string): Promise<Taken> => {
@@ -114,6 +122,10 @@ export async function takeBill(
       const counted = saved.duplicateOf ? DUPLICATE : outcome;
       await noteUsage(tx, businessId, result.usage, counted);
       return { ...saved, mark: counted === SAVED ? await markOf(tx, businessId) : undefined };
+    }).catch(async (error) => {
+      // What the AI cost was undone together with the bill, and is owed all the same.
+      await note(NOT_SAVED).catch((error) => logError("could not note what the AI cost", error));
+      throw error;
     });
     return { kind: "saved", ...saved };
   };

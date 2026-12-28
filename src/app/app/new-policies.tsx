@@ -1,5 +1,5 @@
 import { policiesToAccept } from "@/accounts/accept-policies";
-import type { PolicyDocument } from "@/accounts/policies";
+import { POLICY_VERSIONS, type PolicyDocument } from "@/accounts/policies";
 import { AcceptButton } from "@/app/app/accept-button";
 import { currentActor } from "@/auth/current";
 import { Notice } from "@/components/notice";
@@ -29,7 +29,7 @@ export async function NewPolicies() {
         ))}{" "}
         อ่านแล้วกดยอมรับได้ที่นี่
       </p>
-      <AcceptButton />
+      <AcceptButton shown={Object.fromEntries(documents.map((document) => [document, POLICY_VERSIONS[document]]))} />
     </Notice>
   );
 }

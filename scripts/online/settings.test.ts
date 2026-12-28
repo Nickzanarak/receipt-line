@@ -1,7 +1,17 @@
 import { sql } from "drizzle-orm";
 import { describe, expect, test } from "vitest";
 import { createTestDb } from "../../tests/helpers/db";
-import { adminLogin, appAddress, liveSettings, missingLines, openAppLogin, patiently, readable, siteSettings } from "./settings";
+import {
+  adminLogin,
+  appAddress,
+  liveSettings,
+  missingLines,
+  openAppLogin,
+  patiently,
+  readable,
+  rehearsalSettings,
+  siteSettings,
+} from "./settings";
 
 const db = await createTestDb();
 const ADMIN = "postgresql://postgres.abcdefgh:Secret123@aws-1-ap-southeast-1.pooler.supabase.com:5432/postgres";
@@ -56,7 +66,12 @@ describe("the settings of the live system", () => {
   const live = {
     DATABASE_ADMIN_URL: ADMIN.replaceAll("abcdefgh", "liveproject").replace("Secret123", "Other"),
     OPENAI_API_KEY: "sk-live",
-    LINE_BOT_CHANNEL_SECRET: "",
+    SUPABASE_SECRET_KEY: "sb_secret_live",
+    LINE_LOGIN_CHANNEL_ID: "1",
+    LINE_LOGIN_CHANNEL_SECRET: "login-live",
+    NEXT_PUBLIC_LIFF_ID: "1-a",
+    LINE_BOT_CHANNEL_ID: "2",
+    LINE_BOT_CHANNEL_SECRET: "bot-live",
     SITE_ADDRESS: "https://example.co",
     LINE_BOT_BASIC_ID: "@example",
   };
@@ -67,7 +82,7 @@ describe("the settings of the live system", () => {
       LINE_BOT_BASIC_ID: "@example",
       SUPABASE_URL: "https://liveproject.supabase.co",
     });
-    expect(missingLines("", { isLive: true })).toContain("SITE_ADDRESS=");
+    expect(missingLines("", "live")).toContain("SITE_ADDRESS=");
     expect(missingLines("")).not.toContain("SITE_ADDRESS=");
   });
 
@@ -83,10 +98,29 @@ describe("the settings of the live system", () => {
     expect(message).not.toMatch(/sk-|Secret123/);
   });
 
+  test("are refused while something is empty, by name", () => {
+    expect(() => liveSettings({ ...live, SITE_ADDRESS: "", LINE_BOT_BASIC_ID: undefined }, {}, ofTest)).toThrow(/: SITE_ADDRESS, LINE_BOT_BASIC_ID$/);
+    expect(() => liveSettings({ ...live, SITE_ADDRESS: "example.co" }, {}, ofTest)).toThrow("SITE_ADDRESS");
+    for (const LINE_BOT_BASIC_ID of ["example", "@435apwrk"]) {
+      expect(() => liveSettings({ ...live, LINE_BOT_BASIC_ID }, {}, ofTest)).toThrow("LINE_BOT_BASIC_ID");
+    }
+  });
+
   test("are refused for a database outside Singapore", () => {
     const seoul = { ...live, DATABASE_ADMIN_URL: live.DATABASE_ADMIN_URL.replace("ap-southeast-1", "ap-northeast-2") };
     expect(() => liveSettings(seoul, {}, ofTest)).toThrow("สิงคโปร์");
   });
+});
+
+test("a rehearsal has a file of its own, and only takes a project that nobody uses", () => {
+  const names = [...missingLines("", "rehearsal").matchAll(/^([A-Z_]+)=/gm)].map((match) => match[1]);
+  expect(names).toEqual(["DATABASE_ADMIN_URL", "SUPABASE_SECRET_KEY", "BACKUP_ENDPOINT", "BACKUP_BUCKET", "BACKUP_KEY_ID", "BACKUP_KEY_SECRET"]);
+  const empty = { DATABASE_ADMIN_URL: ADMIN.replaceAll("abcdefgh", "rehearsal") };
+  const others = [{ DATABASE_ADMIN_URL: ADMIN }, {}];
+  expect(rehearsalSettings(empty, {}, others).SUPABASE_URL).toBe("https://rehearsal.supabase.co");
+  // Also with another password.
+  const live = { DATABASE_ADMIN_URL: ADMIN.replace("Secret123", "Changed") };
+  expect(() => rehearsalSettings(live, {}, others)).toThrow("โปรเจกต์ Supabase เปล่า");
 });
 
 describe("the settings for Vercel", () => {
@@ -144,7 +178,7 @@ test("the app can log in afterwards, but still cannot skip the rules", async () 
 test("the password of a running site is only replaced on purpose", async () => {
   await db.$client.exec("alter role app nologin");
   await openAppLogin(db, "aaaa");
-  await expect(openAppLogin(db, "bbbb")).rejects.toMatchObject({ cause: { message: expect.stringContaining("--new-password") } });
+  await expect(openAppLogin(db, "bbbb")).rejects.toMatchObject({ cause: { message: expect.stringContaining("npm run online:setup -- new-password") } });
   await openAppLogin(db, "bbbb", { replace: true });
 });
 

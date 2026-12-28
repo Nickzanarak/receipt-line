@@ -98,6 +98,18 @@ describe("logging in on a computer", () => {
     expect(await sessionOf(response)).toBeNull();
   });
 
+  test("leads somebody new to the waiting list, when that is where they were going", async () => {
+    const { back, cookie } = await login({ next: "/waiting", choose: "person=1" });
+    expect(goes(await comeBack(back, cookie))).toBe("/waiting");
+  });
+
+  test("remembers where they were going when it did not work", async () => {
+    const { back, cookie } = await login({ next: "/app/entries?month=2026-12&q=a b", choose: "cancel=1" });
+    const [path, query] = goes(await comeBack(back, cookie))!.split("?");
+    expect(path).toBe("/login");
+    expect(Object.fromEntries(new URLSearchParams(query))).toEqual({ problem: "cancelled", next: "/app/entries?month=2026-12&q=a%20b" });
+  });
+
   test("does not call it cancelled when LINE reports something else", async () => {
     const { back, cookie } = await login({ choose: "cancel=1" });
     back.searchParams.set("error", "SERVER_ERROR");

@@ -45,7 +45,13 @@ async function MayNotAdd() {
   return (
     <Notice role="alert" className="mb-4">
       {reason}
-      {actor.closesOn && <KeepButton />}
+      {actor.closesOn ? (
+        <KeepButton />
+      ) : (
+        <a href="/contact" className="ml-1 font-semibold underline">
+          ติดต่อเรา
+        </a>
+      )}
     </Notice>
   );
 }

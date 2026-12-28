@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, test } from "vitest";
+import { POLICY_VERSIONS } from "@/accounts/policies";
 import { signUp } from "@/accounts/sign-up";
 import { aiUsage, auditLog, businesses, inboundEvents, invites, memberships, serviceSettings, userIdentities, users } from "@/db/schema";
 import { type Scope, type Tx, withScope } from "@/db/scope";
@@ -152,7 +153,7 @@ describe("invite codes", () => {
     return (await db.insert(invites).values({ name: "มาลี", contact: "081-234-5678", userId: person.id }).returning())[0];
   };
   const join = (code: string) =>
-    signUp(db, identity, { code, name: "มาลี", businessName: "ร้านมาลี", businessType: "", vat: "no", taxId: "", terms: "on", privacy: "on" });
+    signUp(db, identity, { code, name: "มาลี", businessName: "ร้านมาลี", businessType: "", vat: "no", taxId: "", ...POLICY_VERSIONS });
 
   test("a new one opens an account, and is gone from the list then", async () => {
     await waiting();

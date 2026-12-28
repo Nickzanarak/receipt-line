@@ -15,7 +15,7 @@ export const NAME = BRAND.name;
 export const ABOUT = "ส่งรูปบิลใน LINE แล้วได้รายรับรายจ่ายที่จดเสร็จ ดูยอดบนเว็บและโหลดเป็น Excel";
 
 /** Everybody may know it. Strangers get no further than the invite code. */
-const TEST_BOT = "@435apwrk";
+export const TEST_BOT = "@435apwrk";
 /** Where chat apps get the preview picture of a link to the test site. */
 export const TEST_ADDRESS = "https://receipt-line-lake.vercel.app";
 
@@ -40,12 +40,13 @@ export function siteFrom(env: Record<string, string | undefined>): Site {
 /** What has to be there before customers may come. Empty when nothing is missing. */
 export function missingForCustomers(site: Site, policies: Record<string, string>): string[] {
   return [
+    !site.isLive && "SITE_ADDRESS",
     !site.nameIsFinal && "the name (BRAND in src/site/site.ts)",
-    !site.operator && "who offers the service (BRAND in src/site/site.ts)",
-    !site.contact && "an email address for questions (BRAND in src/site/site.ts)",
-    !site.lineId && "LINE_BOT_BASIC_ID",
+    !site.operator?.trim() && "who offers the service (BRAND in src/site/site.ts)",
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(site.contact ?? "") && "an email address for questions (BRAND in src/site/site.ts)",
+    (!site.lineId?.startsWith("@") || site.lineId === TEST_BOT) && "LINE_BOT_BASIC_ID (with its @, and not that of the test bot)",
     ...Object.entries(policies).map(
-      ([document, version]) => version.startsWith("draft") && `the checked text of ${document} (src/accounts/policies.ts)`,
+      ([document, version]) => !/^\d{4}-\d{2}-\d{2}$/.test(version) && `the checked text of ${document}, with its date as the version (src/accounts/policies.ts)`,
     ),
   ].filter((line) => line !== false);
 }

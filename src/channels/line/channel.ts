@@ -4,9 +4,10 @@ import { toMessages, type WebLink } from "@/channels/line/card";
 import type { LineBot } from "@/channels/line/settings";
 import type { Answer } from "@/chat/types";
 import type { ChatChannel, Delivery } from "@/chat/work";
+import { MAX_FILE_MB } from "@/entries/allowance";
 import { logError } from "@/lib/log";
 
-const MAX_FILE_BYTES = 10 * 1024 * 1024;
+const MAX_FILE_BYTES = MAX_FILE_MB * 1024 * 1024;
 /** Longer than reading a bill usually takes. Our answer ends it. */
 const BUSY_SECONDS = 40;
 

@@ -10,6 +10,7 @@ import { requireActor } from "@/auth/current";
 import { Notice } from "@/components/notice";
 import { getDb } from "@/db/client";
 import { withScope } from "@/db/scope";
+import { MAX_FILE_MB } from "@/entries/allowance";
 import { categoriesOf } from "@/entries/categories";
 import { billLimits, isNearQuota } from "@/entries/limits";
 import { todayInBangkok } from "@/lib/thai-date";
@@ -44,7 +45,7 @@ async function NewEntry() {
       <section className={card}>
         <h2 className="text-lg font-bold">ส่งบิลหรือสลิป</h2>
         <p className="mt-1 mb-4 text-quiet">
-          รูปหรือ PDF ครั้งละไม่เกิน 10 ไฟล์ ไฟล์ละไม่เกิน 10 MB แล้วระบบอ่านและจดให้ เดือนนี้อ่านได้อีก{" "}
+          รูปหรือ PDF ครั้งละไม่เกิน 10 ไฟล์ ไฟล์ละไม่เกิน {MAX_FILE_MB} MB แล้วระบบอ่านและจดให้ เดือนนี้อ่านได้อีก{" "}
           {Math.max(0, limits.quota - limits.used).toLocaleString("en")} ใบ
         </p>
         {limits.reached ? (

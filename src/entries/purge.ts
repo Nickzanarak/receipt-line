@@ -1,10 +1,10 @@
-import { and, desc, eq, inArray, isNull, like, lte, notExists, notInArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lte, notExists, notInArray, or, sql } from "drizzle-orm";
 import { businesses, files, memberships, transactions, users } from "@/db/schema";
 import { type Db, rowsOf, type Tx, withScope } from "@/db/scope";
 import { KEEP_DAYS } from "@/entries/allowance";
 import { isExpired } from "@/entries/entry";
 import { type ListedEntry, listedRows } from "@/entries/list-entries";
-import { saveBill, unreadBill } from "@/entries/save-bill";
+import { saveBill, saveSameFile, unreadBill } from "@/entries/save-bill";
 import { storedFile } from "@/entries/take-bill";
 import { logError } from "@/lib/log";
 import { todayInBangkok } from "@/lib/thai-date";
@@ -102,7 +102,10 @@ async function emptyTrash(deps: Deps, businessId: string, onPurged: (count: numb
   }
 }
 
-/** The page was closed after the file was sent. Its owner believes that we have the bill. */
+/**
+ * The page was closed after the file was sent, or the account was suspended while
+ * a bill from the chat waited for the AI. Its owner believes that we have the bill.
+ */
 async function finishUploads(deps: Deps, businessId: string, counts: { adopted: number; problems: number }) {
   const { owner, uploads } = await asJob(deps, businessId, async (tx) => {
     const [owner] = await tx
@@ -123,8 +126,9 @@ async function finishUploads(deps: Deps, businessId: string, counts: { adopted: 
           eq(files.businessId, businessId),
           eq(businesses.status, "active"),
           isNull(businesses.deleteAfter),
-          like(files.storagePath, `${businessId}/web/%`),
-          lte(files.createdAt, sql`now() - interval '3 hours'`),
+          // The queue may still be at work on one from the chat. After a day it is not.
+          sql`${files.createdAt} <= now() - case when ${files.storagePath} like ${`${businessId}/web/%`}
+            then interval '3 hours' else interval '1 day' end`,
           notExists(entries),
           // Somebody tries again at this very moment.
           or(isNull(files.claimedUntil), lte(files.claimedUntil, sql`now()`)),
@@ -140,7 +144,12 @@ async function finishUploads(deps: Deps, businessId: string, counts: { adopted: 
       if (await storedFile(deps.files, kept)) {
         const messageId = kept.path.split("/").at(-1)!.split(".")[0];
         const source = { channel: "web", messageId, fileId: kept.id, sha256: kept.sha256 } as const;
-        await asJob(deps, businessId, (tx) => saveBill(tx, owner, source, unreadBill(todayInBangkok(createdAt))));
+        await asJob(
+          deps,
+          businessId,
+          async (tx) =>
+            (await saveSameFile(tx, owner, source)) ?? saveBill(tx, owner, source, unreadBill(todayInBangkok(createdAt))),
+        );
         counts.adopted++;
       } else {
         await deps.files.remove([kept.path]);

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Answer, Button } from "@/chat/types";
+import { KEEP_DAYS } from "@/entries/allowance";
 import type { EntryView } from "@/entries/entry";
 
 // What the buttons on our cards and in the menu say to us when somebody taps
@@ -61,7 +62,7 @@ export const duplicateCard = (entry: EntryView, copy: EntryView): Answer => ({
 });
 
 function titleOf({ status, direction, kind, paid, deleted }: EntryView): string {
-  if (deleted) return "🗑 ลบแล้ว กู้คืนได้ใน 30 วัน";
+  if (deleted) return `🗑 ลบแล้ว กู้คืนได้ใน ${KEEP_DAYS} วัน`;
   if (status === "incomplete") return "📎 เก็บบิลไว้แล้ว ยังขาดยอดเงิน";
   if (kind === "invoice" && !paid) return "✅ เก็บใบแจ้งหนี้แล้ว";
   return direction === "income" ? "✅ บันทึกรายรับแล้ว" : "✅ บันทึกรายจ่ายแล้ว";

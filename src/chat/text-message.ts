@@ -91,7 +91,7 @@ async function note(
   const asThem = <T>(run: (tx: Tx) => Promise<T>) => withScope(deps.db, { userId: actor.userId }, run);
   switch (parsed.kind) {
     case "other":
-      return [SAY.how];
+      return [refusal(actor, deps.webLink) ?? SAY.how];
     case "only_amount":
       return [SAY.whatFor];
     case "only_name":

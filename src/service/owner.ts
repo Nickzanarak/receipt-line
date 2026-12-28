@@ -80,6 +80,9 @@ export interface StuckWork {
   createdAt: Date;
 }
 
+/** The database names no more than this. */
+export const MOST_STUCK = 50;
+
 export async function stuckWork(tx: Tx): Promise<StuckWork[]> {
   type Row = Pick<StuckWork, "id" | "kind" | "failed" | "error" | "attempts"> & {
     business_name: string | null;

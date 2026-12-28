@@ -3,7 +3,7 @@ import { z } from "zod";
 import { DEFAULT_CATEGORIES } from "@/accounts/default-categories";
 import { BUSINESS_FIELDS, type RawForm, text, wrongFields } from "@/accounts/fields";
 import { normalizeCode } from "@/accounts/invites";
-import { POLICY_VERSIONS } from "@/accounts/policies";
+import { POLICY_VERSIONS, type PolicyDocument } from "@/accounts/policies";
 import type { Identity } from "@/auth/session";
 import { type Db, rowsOf, withScope } from "@/db/scope";
 
@@ -16,13 +16,15 @@ export type SignUpResult =
 /** An email address, or as many digits as a phone number has. */
 const isReachable = (contact: string) =>
   /[^\s@]@[^\s@]+\.[^\s@]/.test(contact) || (contact.match(/\p{Nd}/gu) ?? []).length >= 9;
-const accepted = (missing: string) => z.literal("on", missing);
+/** The boxes send the version that the page has a link to, which must still be the one on the site. */
+const accepted = (document: PolicyDocument, missing: string) =>
+  z.string(missing).refine((shown) => shown === POLICY_VERSIONS[document], "มีฉบับใหม่กว่าที่หน้านี้แสดง กรุณาโหลดหน้านี้ใหม่แล้วอ่านอีกครั้ง");
 
 const SignUpForm = z.object({
   code: z.string("กรุณาใส่รหัสเชิญ").transform(normalizeCode).pipe(z.string().min(1, "กรุณาใส่รหัสเชิญ")),
   ...BUSINESS_FIELDS,
-  terms: accepted("ต้องยอมรับข้อกำหนดการใช้งานก่อน"),
-  privacy: accepted("ต้องยอมรับนโยบายข้อมูลส่วนบุคคลก่อน"),
+  terms: accepted("terms", "ต้องยอมรับข้อกำหนดการใช้งานก่อน"),
+  privacy: accepted("privacy", "ต้องยอมรับนโยบายข้อมูลส่วนบุคคลก่อน"),
 });
 
 const WaitingForm = z.object({
@@ -52,6 +54,12 @@ export async function signUp(db: Db, identity: Identity, raw: RawForm): Promise<
   );
   if (problem === "code_unknown" || problem === "code_used") return { ok: false, problem };
   return { ok: true, userId };
+}
+
+/** Whether whoever is logging in is on the waiting list already. */
+export async function isWaiting(db: Db, identity: Identity): Promise<boolean> {
+  const [{ waiting }] = await call<{ waiting: boolean }>(db, identity, sql`select private.is_waiting() as waiting`);
+  return waiting;
 }
 
 /** Notes somebody who has no code yet. Once per person, with what they told us last. */

@@ -50,6 +50,6 @@ async function answer(deps: ChatDeps, actor: Actor, incoming: Incoming, lastTry:
     case "hello":
       return [refused ?? welcomeBack(actor.businessName)];
     case "other":
-      return [SAY.how];
+      return [refused ?? SAY.how];
   }
 }

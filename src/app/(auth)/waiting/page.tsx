@@ -1,6 +1,9 @@
 import { Suspense } from "react";
+import { isWaiting } from "@/accounts/sign-up";
 import { WaitingForm } from "@/app/(auth)/waiting/waiting-form";
 import { requireNewcomer } from "@/auth/current";
+import { Notice } from "@/components/notice";
+import { getDb } from "@/db/client";
 
 export default function WaitingPage() {
   return (
@@ -15,5 +18,13 @@ export default function WaitingPage() {
 }
 
 async function Waiting() {
-  return <WaitingForm name={(await requireNewcomer()).name ?? ""} />;
+  const identity = await requireNewcomer();
+  return (
+    <>
+      {(await isWaiting(getDb(), identity)) && (
+        <Notice className="mt-4">คุณลงชื่อไว้แล้ว ไม่ต้องลงซ้ำ ถ้าเบอร์หรืออีเมลเปลี่ยน กรอกใหม่ได้ที่นี่</Notice>
+      )}
+      <WaitingForm name={identity.name ?? ""} />
+    </>
+  );
 }

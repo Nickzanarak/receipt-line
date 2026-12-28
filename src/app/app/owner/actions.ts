@@ -30,7 +30,11 @@ const typedIn = (data: FormData) => {
   const value = data.get("value");
   return typeof value === "string" ? value : "";
 };
-const digits = (text: string) => toArabicDigits(text).replace(/[,\s$]/g, "");
+/** A comma only counts between thousands. "1,50" may be meant as 1.50, and must not become 150. */
+const digits = (text: string) =>
+  toArabicDigits(text)
+    .replace(/[\s$]/g, "")
+    .replace(/,(?=\d{3}(?!\d))/g, "");
 
 export async function saveQuota(id: string, last: OwnerState, data: FormData): Promise<OwnerState> {
   const value = typedIn(data);

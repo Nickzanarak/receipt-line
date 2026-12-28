@@ -4,6 +4,7 @@ import { files as filesTable, serviceSettings } from "../../src/db/schema";
 import type { Db } from "../../src/db/scope";
 import { BACKUP_DAYS } from "../../src/entries/allowance";
 import type { BillFiles } from "../../src/storage/bill-files";
+import { patiently } from "../online/settings";
 import { packed, type Snapshot, takeSnapshot, unpacked } from "./snapshot";
 import type { BackupStore } from "./store";
 
@@ -17,11 +18,21 @@ export interface Picture {
   storage_path: string;
   sha256: string;
   media_type: string;
+  /** An upload that nobody finished has none, and may have no picture either. */
+  hasEntry: boolean;
 }
-export const picturesIn = ({ tables }: Snapshot): Picture[] => (tables.files ?? []).map((row) => JSON.parse(row));
+export function picturesIn({ tables }: Snapshot): Picture[] {
+  const used = new Set((tables.transactions ?? []).map((row) => (JSON.parse(row) as { file_id: string | null }).file_id));
+  return (tables.files ?? []).map((row) => {
+    const file = JSON.parse(row) as Omit<Picture, "hasEntry">;
+    return { ...file, hasEntry: used.has(file.id) };
+  });
+}
+/** A problem of the copy, found by whoever looks into it. */
+export const MISSING = "a picture is missing in the copy";
 /** By content, so that a picture is copied once and a changed one is not written over the good one. */
-export const placeOf = ({ business_id, sha256 }: Picture) => `bills/${business_id}/${sha256}`;
-export const isWhole = ({ sha256 }: Picture, bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex") === sha256;
+export const placeOf = ({ business_id, sha256 }: Pick<Picture, "business_id" | "sha256">) => `bills/${business_id}/${sha256}`;
+export const isWhole = ({ sha256 }: Pick<Picture, "sha256">, bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex") === sha256;
 
 const dumpAt = (moment: Date) => `database/${moment.toISOString().replaceAll(":", "-")}.json.gz`;
 /** Our names sort by time. */
@@ -42,15 +53,31 @@ export interface BackupResult {
   problems: string[];
 }
 
+interface Backup {
+  db: Db;
+  files: BillFiles;
+  store: BackupStore;
+  /** Tries to bring back the newest copy, somewhere to throw away. */
+  check: () => Promise<{ problems: string[] }>;
+  now?: Date;
+  waitMs?: number;
+}
+
 /**
  * Copies the database and the pictures that are new, then forgets what no kept
- * copy needs. Nothing is removed before the new copy is complete.
+ * copy needs. Nothing is removed before the new copy has shown that it can be
+ * brought back. A picture that makes trouble does not keep the others, or the
+ * entries, from being copied.
  */
-export async function backUp({ db, files, store, now = new Date() }: { db: Db; files: BillFiles; store: BackupStore; now?: Date }): Promise<BackupResult> {
+export async function backUp({ db, files, store, check, now = new Date(), waitMs }: Backup): Promise<BackupResult> {
   const snapshot = await takeSnapshot(db);
   const dumps = await dumpsIn(store);
   // Rather no new copy than one of nothing, which in a week would be the only one.
   if (snapshot.tables.users.length === 0 && dumps.length > 0) throw new Error("The database is empty. The older copies stay as they are");
+
+  // First, so that nothing about the pictures can cost us the entries.
+  const dump = dumpAt(now);
+  await store.put(dump, packed(snapshot));
 
   const problems: string[] = [];
   const pictures = picturesIn(snapshot);
@@ -58,18 +85,31 @@ export async function backUp({ db, files, store, now = new Date() }: { db: Db; f
   const missing = [...new Map(pictures.filter((picture) => !have.has(placeOf(picture))).map((picture) => [placeOf(picture), picture])).values()];
   let copied = 0;
   await eachOf(missing, async (picture) => {
-    const bytes = await files.get(picture.storage_path);
-    if (bytes && isWhole(picture, bytes)) {
-      await store.put(placeOf(picture), bytes);
-      copied++;
-    } else {
-      // The customer may have deleted it since we looked.
-      const [{ left }] = await db.select({ left: count() }).from(filesTable).where(eq(filesTable.id, picture.id));
-      if (left > 0) problems.push(bytes ? "a picture is damaged" : "a picture is missing");
+    try {
+      const bytes = await patiently(() => files.get(picture.storage_path), { times: 3, waitMs });
+      if (bytes && isWhole(picture, bytes)) {
+        await patiently(() => store.put(placeOf(picture), bytes), { times: 3, waitMs });
+        copied++;
+      } else if (picture.hasEntry) {
+        // The customer may have deleted it since we looked.
+        const [{ left }] = await db.select({ left: count() }).from(filesTable).where(eq(filesTable.id, picture.id));
+        if (left > 0) problems.push(bytes ? "a picture is damaged" : "a picture is missing");
+      }
+    } catch {
+      problems.push("a picture could not be copied");
     }
   });
-  const dump = dumpAt(now);
-  await store.put(dump, packed(snapshot));
+  const isUsable = await check().then(
+    (found) => {
+      // Those that are missing are among our problems, unless the customer deleted them.
+      problems.push(...found.problems.filter((problem) => problem !== MISSING));
+      return true;
+    },
+    (error: Error) => {
+      problems.push(`the copy could not be brought back (${error.name === "Error" && !error.cause ? error.message : error.name})`);
+      return false;
+    },
+  );
 
   const tooOld = dumps.filter((name) => now.getTime() - momentOf(name) > BACKUP_DAYS * DAY_MS);
   const needed = new Set(pictures.map(placeOf));
@@ -83,8 +123,8 @@ export async function backUp({ db, files, store, now = new Date() }: { db: Db; f
       problems.push("an older copy of the database cannot be read");
     }
   }
-  const unneeded = allRead ? [...have].filter((path) => !needed.has(path)) : [];
-  await store.remove([...tooOld, ...unneeded]);
+  const unneeded = isUsable && allRead ? [...have].filter((path) => !needed.has(path)) : [];
+  if (isUsable) await store.remove([...tooOld, ...unneeded]);
 
   await db.update(serviceSettings).set({ backedUpAt: now, backupProblems: problems.length });
   const rows = Object.values(snapshot.tables).reduce((sum, { length }) => sum + length, 0);

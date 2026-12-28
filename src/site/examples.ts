@@ -48,7 +48,7 @@ export const SAMPLE_BILL = entry("a1b2c3", {
   status: "needs_review",
   kind: "tax_invoice",
   vendorName: "ร้านวัตถุดิบตัวอย่าง",
-  description: "ผักสดและเครื่องปรุง",
+  description: "เครื่องปรุงและบรรจุภัณฑ์",
   total: 128400,
   vat: 8400,
   category: "วัตถุดิบ/สินค้าเพื่อขาย",

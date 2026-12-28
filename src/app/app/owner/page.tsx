@@ -6,6 +6,7 @@ import { BudgetForm } from "@/app/app/owner/owner-forms";
 import { BackLink } from "@/components/back-link";
 import { RightIcon } from "@/components/icons";
 import { Notice } from "@/components/notice";
+import { AI_UNAVAILABLE } from "@/entries/ai-usage";
 import { formatThaiDate, formatThaiMonthInFull, todayInBangkok } from "@/lib/thai-date";
 import {
   type AiCost,
@@ -16,6 +17,7 @@ import {
   customersOf,
   isLate,
   lastBackup,
+  MOST_STUCK,
   openInvites,
   type StuckWork,
   stuckWork,
@@ -68,7 +70,7 @@ async function Owner() {
             </span>
             <RightIcon className="size-5 shrink-0" />
           </Link>
-          <Stuck work={stuck} />
+          <Stuck work={stuck} unread={unavailable(costs, todayInBangkok())} />
           <LastBackup backup={backup} />
         </div>
         <div className="grid min-w-0 gap-4">
@@ -79,6 +81,10 @@ async function Owner() {
     </>
   );
 }
+
+/** How often the AI did not answer on this day. */
+const unavailable = (costs: AiCost[], on: string) =>
+  costs.filter(({ day, outcome }) => day === on && outcome === AI_UNAVAILABLE).reduce((sum, { calls }) => sum + calls, 0);
 
 function Today({ spent, budget }: { spent: number; budget: number }) {
   const part = budget > 0 ? Math.min(1, spent / budget) : 1;
@@ -97,8 +103,10 @@ function Today({ spent, budget }: { spent: number; budget: number }) {
       </span>
       {part >= 0.8 && (
         <Notice className="mb-4">
-          {part >= 1
-            ? "ถึงเพดานแล้ว ระบบหยุดอ่านบิลของลูกค้าทุกรายถึงเที่ยงคืน ลูกค้ายังพิมพ์จดได้ เพิ่มเพดานแล้วจะอ่านต่อทันที"
+          {budget === 0
+            ? "ตั้งเพดานเป็น 0 ไว้ ระบบจึงไม่อ่านบิลของลูกค้าทุกรายจนกว่าคุณจะเพิ่มเพดาน ลูกค้ายังพิมพ์จดได้"
+            : part >= 1
+            ? "ถึงเพดานแล้ว ระบบหยุดอ่านบิลของลูกค้าทุกรายถึงเที่ยงคืน ลูกค้ายังพิมพ์จดได้ ถ้าเพิ่มเพดาน ระบบจะอ่านบิลที่ส่งมาหลังจากนั้น ส่วนบิลที่ไม่ได้อ่านไปแล้ว ลูกค้าต้องส่งใหม่"
             : "ใกล้ถึงเพดานแล้ว ถ้าถึง ระบบจะหยุดอ่านบิลของลูกค้าทุกรายถึงเที่ยงคืน"}
         </Notice>
       )}
@@ -155,13 +163,20 @@ const KINDS: Record<string, string> = {
   button: "การแตะปุ่ม",
 };
 
-function Stuck({ work }: { work: StuckWork[] }) {
+function Stuck({ work, unread }: { work: StuckWork[]; unread: number }) {
   return (
     <section className={CARD}>
       <h2 className="text-lg font-bold">งานที่ล้มหรือค้าง</h2>
       <p className="text-sm text-quiet">จากแชท ใน 30 วันนี้ งานที่ล้ม ระบบบอกลูกค้าให้ส่งใหม่</p>
+      {unread > 0 && (
+        <Notice className="mt-3">
+          วันนี้เรียก AI อ่านบิลไม่สำเร็จ {count(unread)} ครั้ง บิลที่อ่านไม่ได้จนครบ 3 ครั้งถูกเก็บไว้แบบยังไม่มียอด
+          ถ้าตัวเลขเพิ่มเรื่อยๆ ให้ตรวจยอดเงินและคีย์ที่ OpenAI
+        </Notice>
+      )}
+      {work.length === MOST_STUCK && <p className="mt-3 text-problem">แสดงแค่ {MOST_STUCK} งานล่าสุด อาจมีมากกว่านี้</p>}
       {work.length === 0 ? (
-        <p className="mt-3">ไม่มี ทุกอย่างทำงานปกติ</p>
+        <p className="mt-3">ไม่มีข้อความค้าง</p>
       ) : (
         <ul className="mt-1 divide-y divide-line">
           {work.map(({ id, businessName, kind, failed, error, attempts, createdAt }) => (

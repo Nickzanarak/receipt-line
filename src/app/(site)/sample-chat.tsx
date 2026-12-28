@@ -44,7 +44,7 @@ function Receipt() {
         </span>
       </div>
       {line("วันที่", "24/12/2569")}
-      {line("ผักสดและเครื่องปรุง", formatBaht(subtotal), "mt-2 border-t border-dashed border-field pt-2")}
+      {line(BILL.description, formatBaht(subtotal), "mt-2 border-t border-dashed border-field pt-2")}
       {line("VAT 7%", formatBaht(BILL.vat ?? 0))}
       {line("รวม", formatBaht(BILL.total ?? 0), "font-bold")}
     </div>

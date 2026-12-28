@@ -61,13 +61,14 @@ test.each(["", "-5", "1.5", "มาก", "1000000"])("%j is no quota", async (te
 test.each([
   ["2.5", 2.5],
   ["$3", 3],
+  ["1,000", 1000],
   ["0", 0],
 ])("a budget typed as %j", async (text, wanted) => {
   expect(await saveBudget(START, typed(text))).toMatchObject({ done: true });
   expect(await budget()).toBe(wanted);
 });
 
-test.each(["", "-1", "1.234", "1001", "หนึ่ง"])("%j is no budget", async (text) => {
+test.each(["", "-1", "1,50", "1.234", "1001", "หนึ่ง"])("%j is no budget", async (text) => {
   expect(await saveBudget(START, typed(text))).toMatchObject({ value: text, problem: expect.any(String) });
   expect(await budget()).toBe(1);
 });

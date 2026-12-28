@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { DEFAULT_CATEGORIES } from "@/accounts/default-categories";
 import { createInvite, normalizeCode } from "@/accounts/invites";
 import { POLICY_VERSIONS } from "@/accounts/policies";
-import { joinWaitingList, signUp } from "@/accounts/sign-up";
+import { isWaiting, joinWaitingList, signUp } from "@/accounts/sign-up";
 import { findActor, sessionFor } from "@/auth/actor";
 import type { Identity } from "@/auth/session";
 import * as schema from "@/db/schema";
@@ -25,8 +25,7 @@ const form = (change: Record<string, string | undefined> = {}) => ({
   businessType: "ร้านอาหาร/เครื่องดื่ม",
   vat: "yes",
   taxId: "",
-  terms: "on",
-  privacy: "on",
+  ...POLICY_VERSIONS,
   ...change,
 });
 
@@ -185,7 +184,7 @@ test("the app can call what it needs, but not the helpers behind them", async ()
     order by proname`);
   const names = rows.map((row) => row.name as string);
   // Those for the owner of the service ask who it is, see owner.test.ts and alerts.test.ts.
-  const forService = /^(service_|is_service_owner$|ai_alert|is_ai_budget_used$)/;
+  const forService = /^(service_|is_service_owner$|ai_alert|ai_outage_due$|is_ai_budget_used$)/;
   expect(names).not.toContain("ai_budget_today");
   expect(names).not.toContain("require_service_owner");
   expect(names.filter((name) => !forService.test(name))).toEqual([
@@ -194,6 +193,7 @@ test("the app can call what it needs, but not the helpers behind them", async ()
     "businesses_with_chores",
     "current_user_id",
     "delete_business",
+    "is_waiting",
     "join_waiting_list",
     "sign_up",
   ]);
@@ -204,7 +204,10 @@ describe("the waiting list", () => {
 
   test("has everybody once, with what they told us last", async () => {
     const identity = someone();
+    expect(await isWaiting(db, identity)).toBe(false);
     expect(await joinWaitingList(db, identity, { name: "A", contact: "081-234-5678" })).toEqual({ ok: true });
+    expect(await isWaiting(db, identity)).toBe(true);
+    expect(await isWaiting(db, someone())).toBe(false);
     expect(await joinWaitingList(db, identity, { name: " B ", contact: " b@example.com " })).toEqual({ ok: true });
     expect(await waiting()).toMatchObject([{ name: "B", contact: "b@example.com", usedAt: null, businessId: null }]);
     expect(await sessionFor(db, identity)).toEqual({ identity });
@@ -217,6 +220,37 @@ describe("the waiting list", () => {
 
     await joinWaitingList(db, identity, { name: "again", contact: "0812345678" });
     expect(await waiting()).toEqual([]);
+  });
+
+  describe("is left with name and contact, as the policy says,", () => {
+    const wait = async (invite: string | null) => {
+      const identity = someone();
+      await joinWaitingList(db, identity, { name: "A", contact: "081-234-5678" });
+      const [row] = await db.update(schema.invites).set({ code: invite }).where(eq(schema.invites.contact, "081-234-5678")).returning();
+      return { identity, userId: row.userId! };
+    };
+    const contacts = () => db.$count(schema.invites, sql`contact is not null or name is not null`);
+
+    test("by whoever signs up with the code that they were given", async () => {
+      const { identity } = await wait("WAITEDFOR2");
+      expect(await signUp(db, identity, form({ code: "WAITED-FOR2" }))).toMatchObject({ ok: true });
+      expect(await contacts()).toBe(0);
+      expect(await inviteOf("WAITEDFOR2")).toMatchObject({ usedAt: expect.any(Date), businessId: expect.any(String) });
+    });
+
+    test("by whoever signs up with another code, and theirs opens nothing any more", async () => {
+      const { identity } = await wait("WAITEDFOR3");
+      expect(await signUp(db, identity, form())).toMatchObject({ ok: true });
+      expect(await contacts()).toBe(0);
+      expect(await inviteOf("WAITEDFOR3")).toBeUndefined();
+    });
+
+    test("by whoever passed their code on", async () => {
+      const { userId } = await wait("WAITEDFOR4");
+      expect(await signUp(db, someone(), form({ code: "WAITEDFOR4" }))).toMatchObject({ ok: true });
+      expect(await contacts()).toBe(0);
+      expect(await db.$count(schema.users, eq(schema.users.id, userId))).toBe(0);
+    });
   });
 
   test("needs a name and a way to reach somebody", async () => {

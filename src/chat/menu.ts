@@ -1,7 +1,7 @@
 import type { Actor } from "@/auth/actor";
 import { actionText, type MenuAction } from "@/chat/actions";
 import type { ChatDeps } from "@/chat/handle";
-import { monthText, nextMonthName, quotaText, SAY } from "@/chat/texts";
+import { monthText, nextMonthName, quotaText, refusal, SAY } from "@/chat/texts";
 import type { Answer, Button } from "@/chat/types";
 import { withScope } from "@/db/scope";
 import { billLimits } from "@/entries/limits";
@@ -13,9 +13,13 @@ const WORDS: Record<string, MenuAction> = {
   วิธีส่งบิล: "how",
   วิธีใช้: "how",
   สรุปเดือนนี้: "month",
+  เดือนนี้: "month",
   สรุป: "month",
   สรุปเดือนที่แล้ว: "last-month",
   สรุปเดือนก่อน: "last-month",
+  // What the button "เดือนที่แล้ว" shows in the chat as their own words.
+  เดือนที่แล้ว: "last-month",
+  เดือนก่อน: "last-month",
   เปิดเว็บ: "web",
   เว็บ: "web",
   โควตาคงเหลือ: "quota",
@@ -31,9 +35,10 @@ export const menuWord = (text: string): MenuAction | null => {
 
 export async function answerMenu(
   { db, webLink }: ChatDeps,
-  { userId, businessId }: Actor,
+  actor: Actor,
   action: MenuAction,
 ): Promise<Answer[]> {
+  const { userId, businessId } = actor;
   switch (action) {
     case "how":
       return [SAY.howToSend];
@@ -42,8 +47,10 @@ export async function answerMenu(
     case "web":
       return [{ kind: "text", text: "ดูรายการทั้งหมดได้บนเว็บ", buttons: [{ label: "เปิดเว็บ", url: webLink("/app"), main: true }] }];
     case "quota": {
-      const { quota, used } = await withScope(db, { userId }, (tx) => billLimits(tx, businessId));
-      return [quotaText(quota, used, nextMonthName(todayInBangkok()))];
+      const { quota, used, reached } = await withScope(db, { userId }, (tx) => billLimits(tx, businessId));
+      const refused = refusal(actor, webLink);
+      const left = quotaText(quota, used, nextMonthName(todayInBangkok()));
+      return [left, ...(refused ? [refused] : reached === "budget" ? [SAY.readsNoBills] : [])];
     }
     case "month":
     case "last-month": {

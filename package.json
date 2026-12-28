@@ -30,7 +30,9 @@
     "invites:live": "tsx --env-file=.env.live scripts/invites.ts",
     "owner:live": "tsx --env-file=.env.live scripts/owner.ts",
     "backup": "tsx scripts/backup/run.ts",
-    "backup:live": "tsx --env-file=.env.live scripts/backup/run.ts"
+    "backup:live": "tsx --env-file=.env.live scripts/backup/run.ts",
+    "rehearse:setup": "tsx scripts/online/setup.ts rehearsal",
+    "rehearse:restore": "tsx --env-file=.env.rehearse scripts/backup/run.ts restore"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",

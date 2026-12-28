@@ -19,10 +19,17 @@ export async function policiesToAccept(tx: Tx, userId: string): Promise<PolicyDo
   return CURRENT.map(({ document }) => document).filter((document) => !accepted.some((row) => row.document === document));
 }
 
-/** Notes that this person accepts what is on the site now. What they accepted before stays on record. */
-export async function acceptPolicies(tx: Tx, userId: string): Promise<void> {
+/**
+ * Notes that this person accepts the versions they were shown. False, and nothing
+ * noted, when one of them is not on the site any more: a page can stay open for
+ * days. What they accepted before stays on record.
+ */
+export async function acceptPolicies(tx: Tx, userId: string, shown: Partial<Record<PolicyDocument, string>>): Promise<boolean> {
+  const accepted = CURRENT.filter(({ document }) => shown[document] !== undefined);
+  if (accepted.length === 0 || accepted.some(({ document, version }) => shown[document] !== version)) return false;
   await tx
     .insert(consents)
-    .values(CURRENT.map((policy) => ({ userId, ...policy })))
+    .values(accepted.map((policy) => ({ userId, ...policy })))
     .onConflictDoNothing();
+  return true;
 }

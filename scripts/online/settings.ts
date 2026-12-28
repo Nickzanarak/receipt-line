@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { SUPABASE_CA } from "../../src/db/supabase-ca";
 import type { Env } from "../../src/lib/env";
+import { siteFrom, TEST_BOT } from "../../src/site/site";
 
 /** Supabase's session pooler, the only way in for tools that change tables. */
 const ADMIN_USER = /^postgres\.([a-z0-9]+)$/;
@@ -80,10 +81,19 @@ const LIVE_BLOCKS: typeof BLOCKS = [
   ],
 ];
 
+/** Which system a file is for. A rehearsal is an empty project into which a copy is brought back. */
+export type Kind = "test" | "live" | "rehearsal";
+const BLOCKS_OF: Record<Kind, typeof BLOCKS> = {
+  test: BLOCKS,
+  live: [...BLOCKS, ...LIVE_BLOCKS],
+  rehearsal: [BLOCKS[0], BLOCKS[1], LIVE_BLOCKS[2]],
+};
+const namesOf = (blocks: typeof BLOCKS) => blocks.flatMap(([, names]) => names);
+
 /** What is missing in the file the owner types into, to be added at its end. */
-export function missingLines(file: string, { isLive = false } = {}): string {
+export function missingLines(file: string, kind: Kind = "test"): string {
   const has = (name: string) => new RegExp(`^\\s*(?:export\\s+)?${name}\\s*=`, "m").test(file);
-  return [...BLOCKS, ...(isLive ? LIVE_BLOCKS : [])].flatMap(([comment, names]) => {
+  return BLOCKS_OF[kind].flatMap(([comment, names]) => {
     const missing = names.filter((name) => !has(name));
     return missing.length > 0 ? [`\n# ${comment}\n${missing.map((name) => `${name}=\n`).join("")}`] : [];
   }).join("");
@@ -115,7 +125,14 @@ export function siteSettings(typed: Env, before: Env) {
 
 /** What Vercel gets for the system that customers use. Shares nothing with the test site. */
 export function liveSettings(typed: Env, before: Env, test: Env) {
-  const names = BLOCKS.flatMap(([, names]) => names);
+  const names = namesOf(BLOCKS);
+  // Those for the backup come later, see docs/setup-live.md.
+  const empty = [...names, "SITE_ADDRESS", "LINE_BOT_BASIC_ID"].filter((name) => !typed[name]);
+  if (empty.length > 0) throw new Error(`ยังไม่ได้กรอก: ${empty.join(", ")}`);
+  const { address, lineId } = siteFrom(typed);
+  if (!lineId?.startsWith("@") || lineId === TEST_BOT) {
+    throw new Error("LINE_BOT_BASIC_ID ต้องเป็น Basic ID ของบอทตัวจริง ขึ้นต้นด้วย @");
+  }
   // Compared as they are used: a password may be written in two ways.
   const shared = names.filter((name) => typed[name] && readable(typed[name]) === readable(test[name] ?? ""));
   if (shared.length > 0) throw new Error(`ค่าเหล่านี้เหมือนของระบบทดสอบ ต้องใช้ของใหม่: ${shared.join(", ")}`);
@@ -124,7 +141,15 @@ export function liveSettings(typed: Env, before: Env, test: Env) {
   if (!new URL(settings.DATABASE_URL).hostname.includes("ap-southeast-1")) {
     throw new Error("โปรเจกต์ Supabase นี้ไม่ได้อยู่ที่สิงคโปร์ (ap-southeast-1) ย้ายไม่ได้ ต้องสร้างโปรเจกต์ใหม่");
   }
-  return { ...settings, SITE_ADDRESS: typed.SITE_ADDRESS ?? "", LINE_BOT_BASIC_ID: typed.LINE_BOT_BASIC_ID ?? "" };
+  return { ...settings, SITE_ADDRESS: address ?? "", LINE_BOT_BASIC_ID: lineId };
+}
+
+/** For an empty project of its own, so that a rehearsal can touch neither of the others. */
+export function rehearsalSettings(typed: Env, before: Env, others: Env[]) {
+  const address = readable(typed.DATABASE_ADMIN_URL ?? "");
+  const isUsed = others.some(({ DATABASE_ADMIN_URL: other }) => other && URL.canParse(address) && new URL(readable(other)).username === new URL(address).username);
+  if (isUsed) throw new Error("DATABASE_ADMIN_URL เป็นของระบบทดสอบหรือระบบจริง การซ้อมต้องใช้โปรเจกต์ Supabase เปล่าที่สร้างใหม่");
+  return siteSettings(typed, before);
 }
 
 const secret = () => randomBytes(32).toString("hex");
@@ -136,7 +161,7 @@ const secret = () => randomBytes(32).toString("hex");
 export async function openAppLogin(
   db: { execute: (statement: ReturnType<typeof sql.raw>) => PromiseLike<unknown> },
   password: string,
-  { replace = false } = {},
+  { replace = false, command = "npm run online:setup" } = {},
 ) {
   // ALTER ROLE takes no parameters, so only our own kind of password may pass.
   if (!/^[0-9a-f]+$/.test(password)) throw new Error("unexpected characters in the password");
@@ -144,7 +169,7 @@ export async function openAppLogin(
     await db.execute(
       sql.raw(`do $$ begin
         if exists (select from pg_roles where rolname = 'app' and rolcanlogin) then
-          raise exception 'ตัวเว็บมีรหัสผ่านฐานข้อมูลอยู่แล้ว แต่ไม่พบในไฟล์ .env.vercel ถ้าตั้งใหม่ เว็บจะหยุดจนกว่าจะใส่ค่าใหม่ใน Vercel ถ้าตั้งใจ ให้สั่ง npm run online:setup -- --new-password';
+          raise exception 'ตัวเว็บมีรหัสผ่านฐานข้อมูลอยู่แล้ว แต่ไม่พบในไฟล์ค่าสำหรับ Vercel บนเครื่องนี้ ถ้าตั้งใหม่ เว็บจะหยุดจนกว่าจะใส่ค่าใหม่ใน Vercel ถ้าตั้งใจ ให้สั่ง ${command} -- new-password';
         end if;
       end $$`),
     );

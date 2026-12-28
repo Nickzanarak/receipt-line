@@ -5,7 +5,7 @@ import { businesses, files, serviceSettings, transactions, users } from "@/db/sc
 import { addBusiness, addTransaction, createTestDb, type TestBusiness, type TestDb } from "../../tests/helpers/db";
 import { memoryFiles } from "../../tests/helpers/files";
 import { backUp } from "./backup";
-import { checkCopy, restore } from "./restore";
+import { checkCopy, restore, restorePictures } from "./restore";
 
 // Several databases are made in one test, which takes a while on a busy computer.
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
@@ -25,10 +25,12 @@ beforeEach(async () => {
   store = memoryFiles();
 });
 const copies = () => ({ ...store, put: (path: string, bytes: Uint8Array) => store.put(path, bytes, "") });
-const run = (now = NIGHT) => backUp({ db, files: bills, store: copies(), now });
+const fine = async () => ({ problems: [] as string[] });
+const run = (now = NIGHT, check: Parameters<typeof backUp>[0]["check"] = fine) => backUp({ db, files: bills, store: copies(), check, now, waitMs: 1 });
+const problemsNoted = async () => (await db.select().from(serviceSettings))[0].backupProblems;
 const kept = (folder: string) => [...store.stored.keys()].filter((path) => path.startsWith(`${folder}/`)).sort();
 
-async function addBill(content: string) {
+async function addBill(content: string, { hasEntry = true } = {}) {
   const bytes = new TextEncoder().encode(content);
   const sha256 = createHash("sha256").update(bytes).digest("hex");
   const storagePath = `${shop.businessId}/${content}.jpg`;
@@ -37,12 +39,12 @@ async function addBill(content: string) {
     .values({ businessId: shop.businessId, storagePath, sha256, mediaType: "image/jpeg", sizeBytes: bytes.length })
     .returning();
   await bills.put(storagePath, bytes, "image/jpeg");
-  const { id } = await addTransaction(db, shop, { fileId: file.id });
+  if (hasEntry) await addTransaction(db, shop, { fileId: file.id });
   return {
     storagePath,
     copy: `bills/${shop.businessId}/${sha256}`,
     remove: async () => {
-      await db.delete(transactions).where(eq(transactions.id, id));
+      await db.delete(transactions).where(eq(transactions.fileId, file.id));
       await db.delete(files).where(eq(files.id, file.id));
       await bills.remove([storagePath]);
     },
@@ -110,6 +112,48 @@ describe("every night", () => {
     expect(await run()).toMatchObject({ copied: 0, problems: [] });
   });
 
+  test("copies the entries and the other pictures when the storage cannot hand out one", async () => {
+    const [bad, good, moody] = [await addBill("bad"), await addBill("good"), await addBill("moody")];
+    const get = bills.get;
+    let tries = 0;
+    bills.get = async (path) => {
+      if (path === bad.storagePath || (path === moody.storagePath && ++tries < 3)) throw new Error("down");
+      return get(path);
+    };
+    expect(await run()).toMatchObject({ copied: 2, problems: ["a picture could not be copied"] });
+    expect(kept("bills")).toEqual([good.copy, moody.copy].sort());
+    expect(kept("database")).toHaveLength(1);
+    expect(await problemsNoted()).toBe(1);
+  });
+
+  test("does not call an upload a problem that nobody finished", async () => {
+    const upload = await addBill("never came", { hasEntry: false });
+    await bills.remove([upload.storagePath]);
+    expect(await run()).toMatchObject({ copied: 0, problems: [] });
+    expect((await checkCopy({ db: await createTestDb(), store: copies() })).problems).toEqual([]);
+    expect((await restore({ ...(await target()), store: copies() })).problems).toEqual([]);
+  });
+
+  test("removes nothing, and tells the owner, when the new copy cannot be brought back", async () => {
+    const gone = await addBill("gone");
+    await run();
+    await gone.remove();
+    const { problems } = await run(after(30), () => Promise.reject(new Error("other migrations")));
+    expect(problems).toEqual(["the copy could not be brought back (other migrations)"]);
+    expect(kept("bills")).toEqual([gone.copy]);
+    expect(kept("database")).toHaveLength(2);
+    expect(await problemsNoted()).toBe(1);
+  });
+
+  test("tells the owner of damage in the copy", async () => {
+    const bill = await addBill("one");
+    await run();
+    await store.put(bill.copy, new Uint8Array([1]), "");
+    const check = async () => checkCopy({ db: await createTestDb(), store: copies() });
+    expect((await run(after(1), check)).problems).toEqual(["a picture is damaged in the copy"]);
+    expect(await problemsNoted()).toBe(1);
+  });
+
   test("removes no picture while one of the kept copies cannot be read", async () => {
     const gone = await addBill("gone");
     await run();
@@ -121,11 +165,25 @@ describe("every night", () => {
   });
 });
 
+const target = async () => ({ files: memoryFiles(), db: await createTestDb(), waitMs: 1 });
+
 describe("bringing it back", () => {
-  const target = async () => {
-    const files = memoryFiles();
-    return { files, db: await createTestDb() };
-  };
+  test("goes on where a lost connection stopped it", async () => {
+    const [one, two] = [await addBill("one"), await addBill("two")];
+    await run();
+    const into = await target();
+    const put = into.files.put;
+    into.files.put = async (path, ...rest) => {
+      if (path === two.storagePath) throw new Error("down");
+      return put(path, ...rest);
+    };
+    expect(await restore({ ...into, store: copies() })).toMatchObject({ broughtBack: 1, problems: [expect.stringContaining("restore-pictures")] });
+    expect([...into.files.stored.keys()]).toEqual([one.storagePath]);
+    into.files.put = put;
+    expect(await restorePictures({ ...into, store: copies() })).toEqual({ pictures: 2, broughtBack: 1, problems: [] });
+    expect(into.files.stored.size).toBe(2);
+    expect(await restorePictures({ ...into, store: copies() })).toEqual({ pictures: 2, broughtBack: 0, problems: [] });
+  });
 
   test("gives an empty service the entries and the pictures of the last copy", async () => {
     const one = await addBill("one");

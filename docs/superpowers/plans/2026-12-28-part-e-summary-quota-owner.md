@@ -74,4 +74,15 @@
 - [x] Whole suite, typecheck, lint, build, `npm run web:check`. Break the rules in Review Focus one at a time and see a test fail.
 - [x] Push to `main`, name the owner online, try it with an invented shop and remove that again.
 - [ ] With the owner on the phone: open the page from the settings, make a code.
-- [ ] Independent review of the whole part.
+- [x] Independent review of the whole part.
+
+### What the review found
+
+Fixed, each with a test that failed before (migration 0012):
+
+- **When the AI answered nobody, the owner's page said that all was well**, while customers got entries without an amount. Such calls are now noted and shown, and the owner gets one message a day in LINE after three bills in a row.
+- **Some of what the AI cost was not noted**: calls that we stopped waiting for (now an estimate), and bills that the database refused or that came back after a suspension (`not_saved`). An answer with a character that Postgres refuses was read and paid for three times, and never saved.
+- **Name and contact from the waiting list stayed after the sign-up**, against the policy. `sign_up` removes them, whoever used the code.
+- A budget of 0 now also stops bills that wait. "1,50" is no budget of 150. "โควตา" and small talk say when no bill is read, or that the account is suspended, with a link to `/contact`. "เดือนที่แล้ว" can be typed. A picture that waited while the account was suspended becomes an entry after a day. The list of stuck work says when it is cut at 50.
+
+Left as it is: photos that come at the same moment can go one or two over the quota, as each is read before the others are counted. They are read for free, and only once a month.

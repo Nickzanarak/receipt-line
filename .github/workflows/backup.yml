@@ -1,8 +1,9 @@
 name: Backup
 
 # Every night at 04:30 in Thailand. Off until the variable BACKUP_BUCKET is set,
-# see docs/setup-live.md. GitHub stops timers of a public repository after 60
-# days without a commit: the owner's page of the site warns after 2 days.
+# see docs/setup-live.md. GitHub only looks for timers in the default branch, and
+# stops those of a public repository after 60 days without a commit: the owner's
+# page of the site warns after 2 days.
 on:
   schedule:
     - cron: "30 21 * * *"
@@ -10,6 +11,7 @@ on:
 
 permissions:
   contents: read
+  deployments: read
 
 concurrency:
   group: backup
@@ -22,29 +24,34 @@ jobs:
     timeout-minutes: 60
     environment: backup
     steps:
-      # The code that customers use knows the tables that customers have.
-      - uses: actions/checkout@v7
+      # The code that customers use knows the tables that customers have. The
+      # branch may be ahead of it, while a new version waits for its approval.
+      - name: Find the code that customers use
+        id: online
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          deployments="repos/$GITHUB_REPOSITORY/deployments"
+          for one in $(gh api "$deployments?environment=production&per_page=30" --jq '.[] | "\(.id):\(.sha)"'); do
+            state=$(gh api "$deployments/${one%%:*}/statuses?per_page=1" --jq '.[0].state')
+            if [ "$state" = success ]; then echo "commit=${one#*:}" >> "$GITHUB_OUTPUT"; exit 0; fi
+          done
+          echo "::error::Nothing has been deployed to production yet"
+          exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: production
-      - uses: actions/setup-node@v7
+          ref: ${{ steps.online.outputs.commit }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Copy the database and the new pictures
+      - name: Copy the database and the new pictures, and try to bring them back
         run: npm run -s backup -- copy
         env:
           DATABASE_ADMIN_URL: ${{ secrets.DATABASE_ADMIN_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
-          BACKUP_BUCKET: &bucket ${{ vars.BACKUP_BUCKET }}
-          BACKUP_ENDPOINT: &endpoint ${{ secrets.BACKUP_ENDPOINT }}
-          BACKUP_KEY_ID: &key-id ${{ secrets.BACKUP_KEY_ID }}
-          BACKUP_KEY_SECRET: &key-secret ${{ secrets.BACKUP_KEY_SECRET }}
-      - name: See whether the copy could be brought back
-        if: always()
-        run: npm run -s backup -- check
-        env:
-          BACKUP_BUCKET: *bucket
-          BACKUP_ENDPOINT: *endpoint
-          BACKUP_KEY_ID: *key-id
-          BACKUP_KEY_SECRET: *key-secret
+          BACKUP_BUCKET: ${{ vars.BACKUP_BUCKET }}
+          BACKUP_ENDPOINT: ${{ secrets.BACKUP_ENDPOINT }}
+          BACKUP_KEY_ID: ${{ secrets.BACKUP_KEY_ID }}
+          BACKUP_KEY_SECRET: ${{ secrets.BACKUP_KEY_SECRET }}

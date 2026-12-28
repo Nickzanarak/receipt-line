@@ -39,9 +39,11 @@ beforeEach(() => {
 });
 
 const APP = resolve("src/app");
-const files = readdirSync(APP, { recursive: true, withFileTypes: true })
-  .filter((entry) => entry.isFile())
-  .map(({ parentPath, name }) => join(parentPath, name));
+const filesIn = (folder: string) =>
+  readdirSync(folder, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map(({ parentPath, name }) => join(parentPath, name));
+const files = filesIn(APP);
 const nameOf = (file: string) => relative(APP, file).replaceAll("\\", "/");
 const load = (file: string) => import(/* @vite-ignore */ file) as Promise<Record<string, unknown>>;
 
@@ -64,8 +66,8 @@ const ANSWERS: Record<string, number> = {
 
 test("every address refuses a stranger before it reads or writes anything", async () => {
   const answers: Record<string, number> = {};
-  for (const file of files.filter((name) => /[\\/]route\.ts$/.test(name))) {
-    const path = nameOf(file).replace("/route.ts", "");
+  for (const file of files.filter((name) => /[\\/]route\.[jt]sx?$/.test(name))) {
+    const path = nameOf(file).replace(/\/route\.\w+$/, "");
     for (const [method, run] of Object.entries(await load(file))) {
       if (!/^[A-Z]+$/.test(method)) continue;
       const request = new NextRequest(`https://receipts.example/${path}`, { method, ...(method !== "GET" && { body: "{}" }) });
@@ -87,8 +89,14 @@ test("from our own pages, but without a login, an upload is refused as well", as
 });
 
 describe("every server action asks who is calling", () => {
-  const actions = files.filter((file) => /\.tsx?$/.test(file) && readFileSync(file, "utf8").startsWith('"use server"'));
+  // Anywhere in src, and anywhere in a file. This one names it, too.
+  const actions = filesIn(resolve("src")).filter((file) => /(?<!\.test)\.[jt]sx?$/.test(file) && /["']use server["']/.test(readFileSync(file, "utf8")));
   test("and there are some", () => expect(actions.length).toBeGreaterThan(8));
+
+  // Inside a function or a component, the test below could not find and call it.
+  test.each(actions.map((file) => [nameOf(file), file]))("%s has nothing but server actions", (_, file) => {
+    expect(readFileSync(file, "utf8")).toMatch(/^["']use server["'];/);
+  });
 
   test.each(actions.map((file) => [nameOf(file), file]))("%s", async (_, file) => {
     for (const [name, run] of Object.entries(await load(file))) {
