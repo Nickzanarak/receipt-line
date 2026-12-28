@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { DAYS_TO_CHANGE_MIND } from "@/accounts/close-account";
+import { DAYS_TO_CHANGE_MIND } from "@/entries/allowance";
 import { CloseForm } from "@/app/app/settings/close/close-forms";
 import { requireActor } from "@/auth/current";
 import { BackLink } from "@/components/back-link";

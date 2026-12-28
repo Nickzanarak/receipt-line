@@ -24,12 +24,19 @@
     "owner": "tsx scripts/owner.ts",
     "owner:online": "tsx --env-file=.env.online scripts/owner.ts",
     "web:check": "tsx scripts/web/check.ts",
-    "online:setup": "tsx scripts/online/setup.ts"
+    "online:setup": "tsx scripts/online/setup.ts",
+    "live:setup": "tsx scripts/online/setup.ts live",
+    "line:live": "tsx --env-file=.env.live scripts/line/connect.ts",
+    "invites:live": "tsx --env-file=.env.live scripts/invites.ts",
+    "owner:live": "tsx --env-file=.env.live scripts/owner.ts",
+    "backup": "tsx scripts/backup/run.ts",
+    "backup:live": "tsx --env-file=.env.live scripts/backup/run.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
     "@line/liff": "^2.32.1",
     "@supabase/storage-js": "^2.121.0",
+    "aws4fetch": "^1.0.20",
     "client-zip": "^2.6.0",
     "drizzle-orm": "^0.45.4",
     "heic-convert": "^2.1.0",

@@ -6,7 +6,7 @@ import { type Scope, type Tx, withScope } from "@/db/scope";
 import { billLimits } from "@/entries/limits";
 import { nameOwner } from "@/service/name-owner";
 import {
-  aiCosts, budgetOf, changeCustomer, customersOf, giveInvite, isServiceOwner, openInvites, setBudget, stuckWork, takeBackInvite,
+  aiCosts, budgetOf, changeCustomer, customersOf, forgetWaiting, giveInvite, isLate, isServiceOwner, lastBackup, openInvites, setBudget, stuckWork, takeBackInvite,
 } from "@/service/owner";
 import { addBusiness, addFullBusiness, addTransaction, createTestDb, type TestBusiness } from "../../tests/helpers/db";
 
@@ -37,9 +37,9 @@ describe("anybody else", () => {
     await db.insert(inboundEvents).values({ channel: "line", externalId: "broken", status: "failed" });
     for (const [who, scope] of others()) {
       const seen = await withScope(db, scope, async (tx) => [
-        await isServiceOwner(tx), await customersOf(tx), await aiCosts(tx), await stuckWork(tx), await openInvites(tx), await budgetOf(tx),
+        await isServiceOwner(tx), await customersOf(tx), await aiCosts(tx), await stuckWork(tx), await openInvites(tx), await budgetOf(tx), await lastBackup(tx),
       ]);
-      expect(seen, who).toEqual([false, [], [], [], [], null]);
+      expect(seen, who).toEqual([false, [], [], [], [], null, null]);
     }
   });
 
@@ -51,6 +51,7 @@ describe("anybody else", () => {
         (tx) => changeCustomer(tx, shop.businessId, { quota: 9999 }),
         (tx) => giveInvite(tx),
         (tx) => takeBackInvite(tx, invite.id),
+        (tx) => forgetWaiting(tx, invite.id),
         (tx) => setBudget(tx, 500),
       ];
       for (const change of changes) {
@@ -183,6 +184,47 @@ describe("invite codes", () => {
     for (const code of codes) expect(await join(code)).toMatchObject({ ok: false });
     expect(await asOwner(openInvites)).toMatchObject([{ id, code: null, isWaiting: true }]);
   });
+});
+
+describe("somebody on the waiting list who wants to be forgotten", () => {
+  const person = async (used = false) => {
+    const [{ id: userId }] = await db.insert(users).values({ name: "มาลี" }).returning();
+    const [{ id }] = await db
+      .insert(invites)
+      .values({ name: "มาลี", contact: "081-234-5678", userId, ...(used && { code: "USEDCODE22", usedAt: new Date() }) })
+      .returning();
+    return { id, isThere: async () => (await db.$count(users, eq(users.id, userId))) + (await db.$count(invites, eq(invites.id, id))) };
+  };
+
+  test("is gone with name, contact and login, also with a code in hand", async () => {
+    const first = await person();
+    expect(await asOwner((tx) => forgetWaiting(tx, first.id))).toBe(true);
+    expect(await first.isThere()).toBe(0);
+    expect(await asOwner((tx) => forgetWaiting(tx, first.id))).toBe(false);
+    const second = await person();
+    await asOwner((tx) => giveInvite(tx, second.id));
+    expect(await asOwner((tx) => forgetWaiting(tx, second.id))).toBe(true);
+    expect(await second.isThere()).toBe(0);
+  });
+
+  test("stays when they are a customer by now, and so does a code for anybody", async () => {
+    const customer = await person(true);
+    expect(await asOwner((tx) => forgetWaiting(tx, customer.id))).toBe(false);
+    expect(await customer.isThere()).toBe(2);
+    const [open] = await db.insert(invites).values({ code: "ANYBODY222" }).returning();
+    expect(await asOwner((tx) => forgetWaiting(tx, open.id))).toBe(false);
+  });
+});
+
+test("the owner sees when the last backup was", async () => {
+  expect(await asOwner(lastBackup)).toEqual({ at: null, problems: 0 });
+  const at = new Date("2026-12-28T21:30:00Z");
+  await db.update(serviceSettings).set({ backedUpAt: at, backupProblems: 2 });
+  expect(await asOwner(lastBackup)).toEqual({ at, problems: 2 });
+  const after = (hours: number) => new Date(at.getTime() + hours * 60 * 60 * 1000);
+  expect(isLate({ at: null, problems: 0 })).toBe(true);
+  expect(isLate({ at, problems: 0 }, after(47))).toBe(false);
+  expect(isLate({ at, problems: 0 }, after(49))).toBe(true);
 });
 
 describe("naming the owner", () => {

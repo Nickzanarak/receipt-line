@@ -2,9 +2,9 @@ import convertHeic from "heic-convert";
 import { PDFDocument } from "pdf-lib";
 import sharp from "sharp";
 import { wasRefused } from "@/bill/pdf-limits";
+import { MAX_FILE_MB, MAX_PDF_PAGES } from "@/entries/allowance";
 
-export const MAX_BYTES = 10 * 1024 * 1024;
-const MAX_PDF_PAGES = 5;
+export const MAX_BYTES = MAX_FILE_MB * 1024 * 1024;
 /** Room for a 64-megapixel phone. A small file can claim far more and fill the memory. */
 const MAX_PIXELS = 80_000_000;
 /** Longest edge the vision model reads; anything larger is wasted upload. */

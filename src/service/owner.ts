@@ -148,6 +148,32 @@ export async function takeBackInvite(tx: Tx, id: string): Promise<boolean> {
   return done;
 }
 
+/** Forgets somebody on the waiting list. False when they have signed up or are not there. */
+export async function forgetWaiting(tx: Tx, id: string): Promise<boolean> {
+  const [{ done }] = await rows<{ done: boolean }>(
+    tx,
+    sql`select private.service_forget_waiting(${id}::uuid) as done`,
+  );
+  return done;
+}
+
+export interface Backup {
+  /** Null before the first one. */
+  at: Date | null;
+  /** Files that could not be copied. */
+  problems: number;
+}
+
+/** Null for everybody but the owner. */
+export async function lastBackup(tx: Tx): Promise<Backup | null> {
+  const [found] = await rows<{ at: string | null; problems: number }>(tx, sql`select * from private.service_last_backup()`);
+  return found ? { at: found.at ? moment(found.at) : null, problems: found.problems } : null;
+}
+
+const LATE_AFTER_MS = 2 * 24 * 60 * 60 * 1000;
+/** One missed night can happen. */
+export const isLate = ({ at }: Backup, now = new Date()) => !at || now.getTime() - at.getTime() > LATE_AFTER_MS;
+
 export async function setBudget(tx: Tx, usd: number): Promise<void> {
   await tx.execute(sql`select private.service_set_budget(${usd}::float8)`);
 }

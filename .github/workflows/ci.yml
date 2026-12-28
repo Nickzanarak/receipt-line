@@ -28,16 +28,18 @@ jobs:
       - run: npm test
       - run: npm run build
 
-  # Only main goes online: first the tables, then the code that needs them.
+  # main goes to the test site, production to the customers: first the tables,
+  # then the code that needs them.
   deploy:
     needs: check
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment: test-site
+    environment: ${{ github.ref == 'refs/heads/production' && 'production' || 'test-site' }}
     env:
       VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      VERCEL_CONFIG: ${{ github.ref == 'refs/heads/production' && 'vercel.live.json' || 'vercel.json' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -70,7 +72,7 @@ jobs:
           cat > "$RUNNER_TEMP/run-vercel" <<'SCRIPT'
           #!/usr/bin/env bash
           set -o pipefail
-          vercel "$@" < /dev/null 2>&1 | tee "$RUNNER_TEMP/vercel.log" && exit 0
+          vercel "$@" --local-config "$VERCEL_CONFIG" < /dev/null 2>&1 | tee "$RUNNER_TEMP/vercel.log" && exit 0
           echo "::error title=vercel $1::$(grep -iE 'error|message|reason' "$RUNNER_TEMP/vercel.log" | tail -4 | tr '\n' ' ')"
           exit 1
           SCRIPT

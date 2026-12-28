@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { dayOf, forOwner } from "@/app/app/owner/for-owner";
-import { Code, GiveCode } from "@/app/app/owner/owner-forms";
+import { Code, ForgetForm, GiveCode } from "@/app/app/owner/owner-forms";
 import { BackLink } from "@/components/back-link";
 import { openInvites } from "@/service/owner";
 
@@ -49,6 +49,7 @@ async function Invites() {
                     </span>
                   </p>
                   {code ? <Code id={id} code={code} /> : <GiveCode waitingId={id} name={name ?? undefined} />}
+                  <ForgetForm id={id} name={name ?? "คนนี้"} />
                 </li>
               ))}
             </ul>

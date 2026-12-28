@@ -7,7 +7,7 @@ import { getDb } from "@/db/client";
 import { type Tx, withScope } from "@/db/scope";
 import { logError } from "@/lib/log";
 import { toArabicDigits } from "@/lib/thai-digits";
-import { type Customer, changeCustomer, giveInvite, setBudget, takeBackInvite } from "@/service/owner";
+import { type Customer, changeCustomer, forgetWaiting, giveInvite, setBudget, takeBackInvite } from "@/service/owner";
 
 // The database refuses everybody but the owner of the service.
 
@@ -69,6 +69,12 @@ export async function giveCode(waitingId: string | null, last: OwnerState): Prom
 export async function takeBackCode(id: string, last: OwnerState): Promise<OwnerState> {
   return change(last, undefined, async (tx) =>
     Id.safeParse(id).success && (await takeBackInvite(tx, id)) ? null : "รหัสนี้ถูกใช้หรือยกเลิกไปแล้ว",
+  );
+}
+
+export async function forget(id: string, last: OwnerState): Promise<OwnerState> {
+  return change(last, undefined, async (tx) =>
+    Id.safeParse(id).success && (await forgetWaiting(tx, id)) ? null : "คนนี้สมัครไปแล้ว หรือถูกลบไปแล้ว",
   );
 }
 

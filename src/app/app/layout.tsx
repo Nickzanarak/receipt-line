@@ -1,6 +1,7 @@
 import { type ReactNode, Suspense } from "react";
 import { whyNot } from "@/app/app/may-not-add";
 import { Nav, NavLinks } from "@/app/app/nav";
+import { NewPolicies } from "@/app/app/new-policies";
 import { KeepButton } from "@/app/app/settings/close/close-forms";
 import { currentActor } from "@/auth/current";
 import { Notice } from "@/components/notice";
@@ -24,6 +25,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       <main className="mx-auto w-full max-w-6xl min-w-0 flex-1 px-3 pt-4 pb-24 lg:px-7 lg:pt-6 lg:pb-10">
         <Suspense>
           <MayNotAdd />
+        </Suspense>
+        <Suspense>
+          <NewPolicies />
         </Suspense>
         {children}
       </main>

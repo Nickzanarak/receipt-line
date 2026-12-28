@@ -6,15 +6,17 @@ import { connect } from "../../src/db/client";
 import type { Env } from "../../src/lib/env";
 import { storageClient } from "../../src/storage/bill-files";
 import { openBucket } from "./bucket";
-import { missingLines, openAppLogin, patiently, readable, siteSettings } from "./settings";
+import { liveSettings, missingLines, openAppLogin, patiently, readable, siteSettings } from "./settings";
 
 /**
  * Prepares the online test site: `npm run online:setup`, as often as you like.
  * The owner types into .env.online. The result, .env.vercel, goes to Vercel.
- * Git ignores both files, and nothing in them is ever printed.
+ * `npm run live:setup` does the same for the system that customers use, with
+ * .env.live and .env.live.vercel. Git ignores all of these files, and nothing
+ * in them is ever printed.
  */
-const TYPED = ".env.online";
-const RESULT = ".env.vercel";
+const IS_LIVE = process.argv.includes("live");
+const [TYPED, RESULT] = IS_LIVE ? [".env.live", ".env.live.vercel"] : [".env.online", ".env.vercel"];
 const HEADING = "# กรอกค่าหลังเครื่องหมาย = แล้วบันทึก ห้ามส่งไฟล์นี้หรือค่าในไฟล์ให้ใคร รวมถึงในแชท\n";
 
 const read = (file: string): Env =>
@@ -36,7 +38,7 @@ async function logIn(address: string) {
 async function main() {
   const isNew = !existsSync(TYPED);
   const written = isNew ? HEADING : readFileSync(TYPED, "utf8");
-  const missing = missingLines(written);
+  const missing = missingLines(written, { isLive: IS_LIVE });
   // Adds names only. What the owner typed stays as it is.
   if (missing) writeFileSync(TYPED, `${written.trimEnd()}\n${missing}`);
   if (isNew) {
@@ -46,7 +48,7 @@ async function main() {
   if (missing) console.log(`เพิ่มช่องใหม่ท้ายไฟล์ ${TYPED} แล้ว กรอกให้ครบแล้วสั่งคำสั่งเดิมอีกครั้งได้`);
   const typed = read(TYPED);
   const before = read(RESULT);
-  const settings = siteSettings(typed, before);
+  const settings = IS_LIVE ? liveSettings(typed, before, read(".env.online")) : siteSettings(typed, before);
 
   console.log("1/4 สร้างตารางในฐานข้อมูลออนไลน์");
   execFileSync(process.execPath, ["node_modules/drizzle-kit/bin.cjs", "migrate"], {

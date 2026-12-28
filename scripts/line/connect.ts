@@ -9,7 +9,7 @@ async function main() {
   const { LINE_BOT_CHANNEL_ID, LINE_BOT_CHANNEL_SECRET, NEXT_PUBLIC_LIFF_ID } = process.env;
   const bot = LINE_BOT_CHANNEL_ID && LINE_BOT_CHANNEL_SECRET ? lineBot() : null;
   if (!bot || !NEXT_PUBLIC_LIFF_ID) {
-    throw new Error("ใส่ LINE_BOT_CHANNEL_ID, LINE_BOT_CHANNEL_SECRET และ NEXT_PUBLIC_LIFF_ID ในไฟล์ .env.online ก่อน");
+    throw new Error("ใส่ LINE_BOT_CHANNEL_ID, LINE_BOT_CHANNEL_SECRET และ NEXT_PUBLIC_LIFF_ID ในไฟล์ .env.online หรือ .env.live ก่อน");
   }
   const left = await setUpLine(createLineApi(bot), {
     site,

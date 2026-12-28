@@ -1,0 +1,50 @@
+name: Backup
+
+# Every night at 04:30 in Thailand. Off until the variable BACKUP_BUCKET is set,
+# see docs/setup-live.md. GitHub stops timers of a public repository after 60
+# days without a commit: the owner's page of the site warns after 2 days.
+on:
+  schedule:
+    - cron: "30 21 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  copy:
+    if: vars.BACKUP_BUCKET != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: backup
+    steps:
+      # The code that customers use knows the tables that customers have.
+      - uses: actions/checkout@v7
+        with:
+          ref: production
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Copy the database and the new pictures
+        run: npm run -s backup -- copy
+        env:
+          DATABASE_ADMIN_URL: ${{ secrets.DATABASE_ADMIN_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          BACKUP_BUCKET: &bucket ${{ vars.BACKUP_BUCKET }}
+          BACKUP_ENDPOINT: &endpoint ${{ secrets.BACKUP_ENDPOINT }}
+          BACKUP_KEY_ID: &key-id ${{ secrets.BACKUP_KEY_ID }}
+          BACKUP_KEY_SECRET: &key-secret ${{ secrets.BACKUP_KEY_SECRET }}
+      - name: See whether the copy could be brought back
+        if: always()
+        run: npm run -s backup -- check
+        env:
+          BACKUP_BUCKET: *bucket
+          BACKUP_ENDPOINT: *endpoint
+          BACKUP_KEY_ID: *key-id
+          BACKUP_KEY_SECRET: *key-secret

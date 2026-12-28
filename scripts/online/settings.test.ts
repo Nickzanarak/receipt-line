@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { describe, expect, test } from "vitest";
 import { createTestDb } from "../../tests/helpers/db";
-import { appAddress, openAppLogin, patiently, readable, siteSettings, withTls } from "./settings";
+import { adminLogin, appAddress, liveSettings, missingLines, openAppLogin, patiently, readable, siteSettings } from "./settings";
 
 const db = await createTestDb();
 const ADMIN = "postgresql://postgres.abcdefgh:Secret123@aws-1-ap-southeast-1.pooler.supabase.com:5432/postgres";
@@ -36,18 +36,57 @@ test("a password may hold any characters, typed as they are", () => {
   expect(decodeURIComponent(new URL(readable(typed)).password)).toBe("a/b?c&d,e@f:g");
   expect(new URL(readable(typed)).hostname).toBe(new URL(ADMIN).hostname);
   expect(appAddress(typed, "pw")).toBe(appAddress(ADMIN, "pw"));
-  expect(withTls(typed)).toBe(`${readable(typed)}?sslmode=require`);
+  expect(adminLogin(typed)).toMatchObject({ user: "postgres.abcdefgh", password: "a/b?c&d,e@f:g", port: 5432, database: "postgres" });
   // Somebody who followed Supabase's advice already wrote it this way.
   const encoded = ADMIN.replace("Secret123", "a%2Fb");
   expect(readable(encoded)).toBe(encoded);
   expect(readable("")).toBe("");
 });
 
-test("a connection over the internet is always encrypted, one on this computer is not", () => {
-  expect(withTls(ADMIN)).toBe(`${ADMIN}?sslmode=require`);
-  expect(withTls(`${ADMIN}?sslmode=disable`)).toBe(`${ADMIN}?sslmode=require`);
-  expect(withTls("postgres://postgres@127.0.0.1:54329/postgres")).not.toContain("sslmode");
-  expect(withTls("")).toBe("");
+test("migrations go only to a database that shows Supabase's certificate, or to one on this computer", () => {
+  for (const address of [ADMIN, `${ADMIN}?sslmode=disable`]) {
+    expect(adminLogin(address).ssl).toMatchObject({ rejectUnauthorized: true, ca: expect.stringContaining("BEGIN CERTIFICATE") });
+  }
+  expect(adminLogin("postgres://postgres@127.0.0.1:54329/postgres").ssl).toBe(false);
+  expect(adminLogin("")).toEqual({ url: "" });
+});
+
+describe("the settings of the live system", () => {
+  const ofTest = { DATABASE_ADMIN_URL: ADMIN, OPENAI_API_KEY: "sk-of-the-test", LINE_BOT_CHANNEL_SECRET: "bot-of-the-test" };
+  const live = {
+    DATABASE_ADMIN_URL: ADMIN.replaceAll("abcdefgh", "liveproject").replace("Secret123", "Other"),
+    OPENAI_API_KEY: "sk-live",
+    LINE_BOT_CHANNEL_SECRET: "",
+    SITE_ADDRESS: "https://example.co",
+    LINE_BOT_BASIC_ID: "@example",
+  };
+
+  test("hold the address of the site and of the bot", () => {
+    expect(liveSettings(live, {}, ofTest)).toMatchObject({
+      SITE_ADDRESS: "https://example.co",
+      LINE_BOT_BASIC_ID: "@example",
+      SUPABASE_URL: "https://liveproject.supabase.co",
+    });
+    expect(missingLines("", { isLive: true })).toContain("SITE_ADDRESS=");
+    expect(missingLines("")).not.toContain("SITE_ADDRESS=");
+  });
+
+  test("are refused when one is that of the test site, by name and without showing it", () => {
+    const shared = { ...live, DATABASE_ADMIN_URL: ADMIN, OPENAI_API_KEY: "sk-of-the-test" };
+    let message = "";
+    try {
+      liveSettings(shared, {}, ofTest);
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toMatch(/DATABASE_ADMIN_URL, OPENAI_API_KEY$/);
+    expect(message).not.toMatch(/sk-|Secret123/);
+  });
+
+  test("are refused for a database outside Singapore", () => {
+    const seoul = { ...live, DATABASE_ADMIN_URL: live.DATABASE_ADMIN_URL.replace("ap-southeast-1", "ap-northeast-2") };
+    expect(() => liveSettings(seoul, {}, ofTest)).toThrow("สิงคโปร์");
+  });
 });
 
 describe("the settings for Vercel", () => {
@@ -90,7 +129,7 @@ describe("the settings for Vercel", () => {
 
 test("the secrets of one project never reach another", () => {
   const other = { DATABASE_ADMIN_URL: ADMIN.replace("abcdefgh", "zyxwvuts") };
-  expect(() => siteSettings(other, siteSettings({ DATABASE_ADMIN_URL: ADMIN }, {}))).toThrow(".env.vercel");
+  expect(() => siteSettings(other, siteSettings({ DATABASE_ADMIN_URL: ADMIN }, {}))).toThrow("อีกโปรเจกต์");
 });
 
 test("the app can log in afterwards, but still cannot skip the rules", async () => {

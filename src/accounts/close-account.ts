@@ -2,11 +2,9 @@ import { and, eq, gt, isNotNull, isNull } from "drizzle-orm";
 import { visible } from "@/accounts/fields";
 import { auditLog, businesses } from "@/db/schema";
 import type { Tx } from "@/db/scope";
+import { DAYS_TO_CHANGE_MIND } from "@/entries/allowance";
 import type { Who } from "@/entries/entry";
 import { addDays, type IsoDate, startOfDay, todayInBangkok } from "@/lib/thai-date";
-
-/** How long somebody can still change their mind. */
-export const DAYS_TO_CHANGE_MIND = 7;
 
 /**
  * Starts the wait after which our timer deletes everything (see purge.ts). It

@@ -24,6 +24,7 @@ import type { Doubt } from "@/bill/check-bill";
 import { RawBillSchema } from "@/bill/types";
 import type { Answer, Incoming } from "@/chat/types";
 import { satang } from "@/db/satang";
+import { BILLS_PER_MONTH } from "@/entries/allowance";
 
 // Rules that must never break are written here, not only in the code that
 // writes the rows. References between tables of a customer include the business,
@@ -139,7 +140,7 @@ export const businesses = pgTable(
     vatRegistered: boolean().notNull().default(false),
     taxId: text(),
     /** Bills the AI may read per month. Typed entries do not count. */
-    monthlyQuota: integer().notNull().default(100),
+    monthlyQuota: integer().notNull().default(BILLS_PER_MONTH),
     status: accountStatus().notNull().default("active"),
     /** Its owner has closed the account. After this moment our timer deletes all of it. */
     deleteAfter: moment(),
@@ -462,6 +463,10 @@ export const serviceSettings = pgTable(
     id: boolean().primaryKey().default(true),
     /** What the AI may cost in a day, for all customers together. */
     aiBudgetUsd: numeric({ precision: 8, scale: 2, mode: "number" }).notNull().default(1),
+    /** When everything was last copied to the other storage. Written by scripts/backup. */
+    backedUpAt: moment(),
+    /** Files that could not be copied then. */
+    backupProblems: integer().notNull().default(0),
   },
   (t) => [
     check("service_settings_one_row", sql`${t.id}`),

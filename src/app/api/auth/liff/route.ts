@@ -3,7 +3,7 @@ import { z } from "zod";
 import { isFromOurSite } from "@/app/api/auth/same-site";
 import { sessionFor } from "@/auth/actor";
 import { lineLogin, LineRefused, verifyLineToken } from "@/auth/line";
-import { nextPath } from "@/auth/next-path";
+import { newcomerPath, nextPath } from "@/auth/next-path";
 import { sessionCookie } from "@/auth/session";
 import { getDb } from "@/db/client";
 import { logError } from "@/lib/log";
@@ -19,7 +19,7 @@ export async function POST(request: NextRequest) {
   try {
     const identity = await verifyLineToken(lineLogin(), body.data.idToken);
     const session = await sessionFor(getDb(), identity);
-    const next = "userId" in session ? nextPath(body.data.next) : "/sign-up";
+    const next = "userId" in session ? nextPath(body.data.next) : newcomerPath(body.data.next);
     const response = NextResponse.json({ next });
     response.cookies.set(await sessionCookie(session));
     return response;

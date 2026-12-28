@@ -2,6 +2,7 @@ import { and, asc, eq, gte, isNull, lte, not, sql } from "drizzle-orm";
 import type { Actor } from "@/auth/actor";
 import { categories, files, transactions } from "@/db/schema";
 import type { Tx } from "@/db/scope";
+import { KEEP_DAYS } from "@/entries/allowance";
 import type { IsoDate } from "@/lib/thai-date";
 
 export type EntryRow = typeof transactions.$inferSelect;
@@ -42,8 +43,6 @@ export function toView({ entry, category }: { entry: EntryRow; category: string 
   return { id, status, direction, kind, ...printed, paid, doubts, category, deleted: deletedAt !== null };
 }
 
-/** How long an entry stays in the trash. */
-export const KEEP_DAYS = 30;
 /** Its time in the trash is over. Our timer deletes it for good in the next night, and until then it is hidden. */
 export const isExpired = sql`coalesce(${transactions.deletedAt} <= now() - make_interval(days => ${KEEP_DAYS}), false)`;
 const thisOne = (id: string) => and(eq(transactions.id, id), not(isExpired));

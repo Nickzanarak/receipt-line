@@ -10,3 +10,7 @@ export function nextPath(wanted: string | null | undefined): string {
   // A path that starts with two slashes would be read as another site.
   return url.origin === here && !path.startsWith("//") ? path : HOME;
 }
+
+/** Where somebody lands whom LINE knows and we do not yet. */
+export const newcomerPath = (wanted: string | null | undefined): "/waiting" | "/sign-up" =>
+  wanted === "/waiting" ? "/waiting" : "/sign-up";

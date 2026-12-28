@@ -1,7 +1,8 @@
 import { and, desc, eq, inArray, isNull, like, lte, notExists, notInArray, or, sql } from "drizzle-orm";
 import { businesses, files, memberships, transactions, users } from "@/db/schema";
 import { type Db, rowsOf, type Tx, withScope } from "@/db/scope";
-import { isExpired, KEEP_DAYS } from "@/entries/entry";
+import { KEEP_DAYS } from "@/entries/allowance";
+import { isExpired } from "@/entries/entry";
 import { type ListedEntry, listedRows } from "@/entries/list-entries";
 import { saveBill, unreadBill } from "@/entries/save-bill";
 import { storedFile } from "@/entries/take-bill";

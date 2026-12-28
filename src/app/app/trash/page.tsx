@@ -6,7 +6,7 @@ import { requireActor } from "@/auth/current";
 import { BackLink } from "@/components/back-link";
 import { getDb } from "@/db/client";
 import { withScope } from "@/db/scope";
-import { KEEP_DAYS } from "@/entries/entry";
+import { KEEP_DAYS } from "@/entries/allowance";
 import { type TrashedEntry, trashOf } from "@/entries/purge";
 import { formatBaht } from "@/lib/money";
 import { formatThaiDate } from "@/lib/thai-date";

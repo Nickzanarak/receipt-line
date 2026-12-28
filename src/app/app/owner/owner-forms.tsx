@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useId, useState } from "react";
-import { giveCode, type OwnerState, saveBudget, saveQuota, setStatus, takeBackCode } from "@/app/app/owner/actions";
+import { forget, giveCode, type OwnerState, saveBudget, saveQuota, setStatus, takeBackCode } from "@/app/app/owner/actions";
 import { BOX, Problem } from "@/components/form";
 import { reach } from "@/components/reach";
 
@@ -133,6 +133,33 @@ export function Code({ id, code }: { id: string; code: string }) {
         {copied === "failed" && "คัดลอกไม่ได้ กดค้างที่รหัสเพื่อคัดลอกเอง"}
       </p>
       <Problem>{problem}</Problem>
+    </form>
+  );
+}
+
+/** Somebody on the waiting list may ask us to forget them. Asks once more, because it cannot be undone. */
+export function ForgetForm({ id, name }: { id: string; name: string }) {
+  const [isAsking, setAsking] = useState(false);
+  const [{ problem }, submit, pending] = useSend((last) => forget(id, last));
+  if (!isAsking) {
+    return (
+      <button type="button" onClick={() => setAsking(true)} aria-label={`ลบ ${name} ออกจากคิว`} className="min-h-11 text-problem underline">
+        ลบออกจากคิว
+      </button>
+    );
+  }
+  return (
+    <form action={submit}>
+      <p>ลบชื่อและช่องทางติดต่อของ “{name}” ใช่ไหม กู้คืนไม่ได้</p>
+      <Problem>{problem}</Problem>
+      <div className="mt-2 flex gap-2">
+        <button type="submit" disabled={pending} className={RED}>
+          ลบ
+        </button>
+        <button type="button" onClick={() => setAsking(false)} className={QUIET}>
+          ไม่ลบ
+        </button>
+      </div>
     </form>
   );
 }

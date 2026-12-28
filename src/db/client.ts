@@ -2,6 +2,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "@/db/schema";
 import type { Db } from "@/db/scope";
+import { SUPABASE_CA } from "@/db/supabase-ca";
 import type { Env } from "@/lib/env";
 
 /** Where `npm run db:dev` serves the database for development. */
@@ -24,7 +25,7 @@ export function databaseUrl(env: Env): string {
 export function connect(url: string) {
   const isLocal = ["127.0.0.1", "localhost"].includes(new URL(url).hostname);
   const client = postgres(url, {
-    ssl: isLocal ? false : "require",
+    ssl: isLocal ? false : { ca: SUPABASE_CA, rejectUnauthorized: true },
     // Supabase's transaction pooler gives every transaction another connection,
     // so it supports neither prepared statements nor pipelining.
     prepare: false,

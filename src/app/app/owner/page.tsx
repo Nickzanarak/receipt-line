@@ -10,9 +10,12 @@ import { formatThaiDate, formatThaiMonthInFull, todayInBangkok } from "@/lib/tha
 import {
   type AiCost,
   aiCosts,
+  type Backup,
   budgetOf,
   type Customer,
   customersOf,
+  isLate,
+  lastBackup,
   openInvites,
   type StuckWork,
   stuckWork,
@@ -40,12 +43,13 @@ export default function OwnerPage() {
 
 async function Owner() {
   await connection();
-  const { customers, costs, stuck, invites, today } = await forOwner("/app/owner", async (tx) => ({
+  const { customers, costs, stuck, invites, today, backup } = await forOwner("/app/owner", async (tx) => ({
     customers: await customersOf(tx),
     costs: await aiCosts(tx),
     stuck: await stuckWork(tx),
     invites: await openInvites(tx),
     today: (await budgetOf(tx))!,
+    backup: (await lastBackup(tx))!,
   }));
   const waiting = invites.filter(({ code }) => !code).length;
   return (
@@ -65,6 +69,7 @@ async function Owner() {
             <RightIcon className="size-5 shrink-0" />
           </Link>
           <Stuck work={stuck} />
+          <LastBackup backup={backup} />
         </div>
         <div className="grid min-w-0 gap-4">
           <Customers customers={customers} />
@@ -123,6 +128,22 @@ function Customers({ customers }: { customers: Customer[] }) {
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+function LastBackup({ backup }: { backup: Backup }) {
+  const { at, problems } = backup;
+  return (
+    <section className={CARD}>
+      <h2 className="text-lg font-bold">สำรองข้อมูล</h2>
+      <p className="mt-1">{at ? `ครั้งล่าสุด ${timeOf(at)}` : "ยังไม่เคยสำรอง"}</p>
+      {isLate(backup) && (
+        <Notice className="mt-3">
+          {at ? "ไม่ได้สำรองเกิน 2 วันแล้ว" : "ยังไม่ได้ตั้งที่เก็บสำรอง"} ถ้าฐานข้อมูลเสียตอนนี้ รายการและรูปบิลที่ยังไม่ได้สำรองจะหาย
+        </Notice>
+      )}
+      {problems > 0 && <Notice className="mt-3">มี {count(problems)} ไฟล์ที่คัดลอกไม่ได้ ดูสาเหตุในรายงานของงานสำรองข้อมูลบน GitHub</Notice>}
     </section>
   );
 }

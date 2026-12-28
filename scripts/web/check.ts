@@ -60,6 +60,11 @@ async function main() {
     await mkdir(PICTURES, { recursive: true });
 
     const pages: { name: string; path: string; userId?: string }[] = [
+      { name: "site-front", path: "/" },
+      { name: "site-how", path: "/how" },
+      { name: "site-contact", path: "/contact" },
+      { name: "site-privacy", path: "/privacy" },
+      { name: "site-terms", path: "/terms" },
       { name: "login", path: "/login" },
       { name: "home", path: "/app", userId: shop.userId },
       { name: "home-older", path: "/app?month=2026-05", userId: shop.userId },
@@ -112,7 +117,7 @@ async function main() {
         }
         await page.goto(SITE + path, { waitUntil: "networkidle" });
         problems.push(...(await problemsOf(page)).map((problem) => `${name} (${size}): ${problem}`));
-        await page.screenshot({ path: `${PICTURES}/${name}-${size}.png`, fullPage: /^(entry-|add|home|categories|download|business|everything|close|owner)/.test(name) });
+        await page.screenshot({ path: `${PICTURES}/${name}-${size}.png`, fullPage: /^(site-|entry-|add|home|categories|download|business|everything|close|owner)/.test(name) });
       }
       if (size === "phone") {
         problems.push(...(await walkThroughList(page, shop.userId, inChat)));
@@ -161,7 +166,7 @@ const problemsOf = (page: Page) =>
     if (scrollWidth > clientWidth) found.push(`scrolls sideways (${scrollWidth} > ${clientWidth})`);
     // The page before this one stays in the document, hidden.
     if ([...document.querySelectorAll("h1")].filter((title) => title.checkVisibility()).length !== 1) found.push("does not have exactly one <h1>");
-    for (const element of document.querySelectorAll("main a, main button, main select, main input:not([type=radio], [type=file]), main label:has([type=radio], [type=file]), nav a")) {
+    for (const element of document.querySelectorAll("header a, footer a, main summary, main a, main button, main select, main input:not([type=radio], [type=file]), main label:has([type=radio], [type=file]), nav a")) {
       const { width, height } = element.getBoundingClientRect();
       const isInText = element.matches("p a, label a");
       if (width > 0 && height < 44 && !isInText) {

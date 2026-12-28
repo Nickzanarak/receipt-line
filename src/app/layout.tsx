@@ -1,9 +1,14 @@
 import type { Metadata } from "next";
+import { ABOUT, NAME, site } from "@/site/site";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "อ่านบิล จดรายรับรายจ่าย",
-  description: "ส่งรูปบิล แล้วระบบจดรายรับรายจ่ายให้",
+  metadataBase: site.address ? new URL(site.address) : undefined,
+  title: { default: `${NAME}: ส่งรูปบิลใน LINE เดี๋ยวจดให้`, template: `%s | ${NAME}` },
+  description: ABOUT,
+  openGraph: { siteName: NAME, locale: "th_TH", type: "website" },
+  // Nobody should find the test site and take it for the service.
+  robots: site.isLive ? undefined : { index: false, follow: false },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

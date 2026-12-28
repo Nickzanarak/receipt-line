@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { CALLBACK_PATH, LOGIN_COOKIE, LOGIN_PATH, openLogin } from "@/app/api/auth/line/login-cookie";
 import { sessionFor } from "@/auth/actor";
 import { exchangeCode, lineLogin, verifyLineToken } from "@/auth/line";
+import { newcomerPath } from "@/auth/next-path";
 import { type Session, sessionCookie } from "@/auth/session";
 import { getDb } from "@/db/client";
 import { logError } from "@/lib/log";
@@ -35,7 +36,7 @@ export async function GET(request: NextRequest) {
     return back("/login?problem=line");
   }
 
-  const response = back("userId" in session ? login.next : "/sign-up");
+  const response = back("userId" in session ? login.next : newcomerPath(login.next));
   response.cookies.set(await sessionCookie(session));
   return response;
 }
