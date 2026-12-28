@@ -75,9 +75,12 @@ describe("a snapshot", () => {
   });
 
   test("of a login that may not see everything is refused, not half empty", async () => {
+    // It may read every table, but the rules of the rows still hide some.
+    await db.$client.exec(`create role half; grant usage on schema drizzle, public to half;
+      grant select on all tables in schema drizzle, public to half`);
     await expect(
       db.transaction(async (tx) => {
-        await tx.execute(sql`set local role app`);
+        await tx.execute(sql`set local role half`);
         return takeSnapshot(tx as never);
       }),
     ).rejects.toThrow();
