@@ -72,6 +72,6 @@
 ### After the last task
 
 - [x] Whole suite, typecheck, lint, build, `npm run web:check`. Break the rules in Review Focus one at a time and see a test fail.
-- [ ] Push to `main`, name the owner online, try it with an invented shop and remove that again.
+- [x] Push to `main`, name the owner online, try it with an invented shop and remove that again.
 - [ ] With the owner on the phone: open the page from the settings, make a code.
 - [ ] Independent review of the whole part.
