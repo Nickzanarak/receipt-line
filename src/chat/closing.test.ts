@@ -25,7 +25,7 @@ test("an account that is being closed takes nothing, says when it ends and how t
   expect(await chat.db.$count(transactions)).toBe(1);
   expect(chat.stored.size).toBe(0);
   // Looking still works.
-  expect((await chat.send(shop.sender, { type: "text", text: "สรุป" })).text).toContain("รายจ่าย ฿65.00");
+  expect((await chat.send(shop.sender, { type: "text", text: "สรุป" })).text).toContain("เงินออก ฿65.00");
   expect(card.length).toBeGreaterThan(0);
 
   await closes(null);

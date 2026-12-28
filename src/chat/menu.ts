@@ -1,12 +1,12 @@
 import type { Actor } from "@/auth/actor";
-import type { MenuAction } from "@/chat/actions";
+import { actionText, type MenuAction } from "@/chat/actions";
 import type { ChatDeps } from "@/chat/handle";
 import { monthText, nextMonthName, quotaText, SAY } from "@/chat/texts";
-import type { Answer } from "@/chat/types";
+import type { Answer, Button } from "@/chat/types";
 import { withScope } from "@/db/scope";
 import { billLimits } from "@/entries/limits";
 import { monthTotals } from "@/entries/month";
-import { todayInBangkok } from "@/lib/thai-date";
+import { addMonths, todayInBangkok } from "@/lib/thai-date";
 
 /** What people may type instead of opening the menu. */
 const WORDS: Record<string, MenuAction> = {
@@ -14,6 +14,8 @@ const WORDS: Record<string, MenuAction> = {
   วิธีใช้: "how",
   สรุปเดือนนี้: "month",
   สรุป: "month",
+  สรุปเดือนที่แล้ว: "last-month",
+  สรุปเดือนก่อน: "last-month",
   เปิดเว็บ: "web",
   เว็บ: "web",
   โควตาคงเหลือ: "quota",
@@ -43,10 +45,13 @@ export async function answerMenu(
       const { quota, used } = await withScope(db, { userId }, (tx) => billLimits(tx, businessId));
       return [quotaText(quota, used, nextMonthName(todayInBangkok()))];
     }
-    case "month": {
-      const month = todayInBangkok().slice(0, 7);
+    case "month":
+    case "last-month": {
+      const thisMonth = todayInBangkok().slice(0, 7);
+      const month = action === "month" ? thisMonth : addMonths(thisMonth, -1);
       const totals = await withScope(db, { userId }, (tx) => monthTotals(tx, businessId, month));
-      return [monthText(month, totals, webLink("/app"))];
+      const more: Button[] = action === "month" ? [{ label: "เดือนที่แล้ว", action: actionText({ do: "last-month" }) }] : [];
+      return [monthText(month, totals, webLink(`/app?month=${month}`), more)];
     }
   }
 }

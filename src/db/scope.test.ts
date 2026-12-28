@@ -40,7 +40,8 @@ const tables = await query<{ name: string; owner: string; id: boolean }>(
              when bool_or(c.column_name = 'user_id') then 'user_id' else 'id' end as owner
       from information_schema.tables t
       join information_schema.columns c using (table_schema, table_name)
-      where t.table_schema = 'public' group by 1 order by 1`,
+      -- Those of the service belong to no customer. See "the tables of the service".
+      where t.table_schema = 'public' and t.table_name not like 'service\\_%' group by 1 order by 1`,
 );
 const names = tables.map(({ name }) => name);
 
@@ -269,6 +270,18 @@ describe("a scope", () => {
     );
     await expect(nested).rejects.toThrow("inside another");
   });
+});
+
+test.each(["service_owners", "service_settings", "service_alerts"])("the table %s is closed to everybody", async (name) => {
+  for (const [who, scope] of [...scopes(), ["the queue", { queue: true }] as const]) {
+    for (const statement of [
+      sql`select 1 from ${sql.identifier(name)}`,
+      sql`delete from ${sql.identifier(name)}`,
+      sql`insert into ${sql.identifier(name)} default values`,
+    ]) {
+      expect(await attempt(scope, statement), who).toBe(NOT_ALLOWED);
+    }
+  }
 });
 
 describe("the database itself", () => {

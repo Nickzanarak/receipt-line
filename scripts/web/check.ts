@@ -3,11 +3,14 @@ import { createHash } from "node:crypto";
 import { mkdir, rm } from "node:fs/promises";
 import { eq } from "drizzle-orm";
 import { PDFDocument } from "pdf-lib";
-import { type Page, chromium } from "playwright-core";
+import { type Browser, type Page, chromium } from "playwright-core";
 import sharp from "sharp";
 import { DEFAULT_CATEGORIES } from "@/accounts/default-categories";
 import { sessionCookie } from "@/auth/session";
+import { monthText } from "@/chat/texts";
 import * as schema from "@/db/schema";
+import { withScope } from "@/db/scope";
+import { monthTotals } from "@/entries/month";
 import { addDays, todayInBangkok } from "@/lib/thai-date";
 import { folderFiles } from "@/storage/bill-files";
 import { addBusiness, addTransaction, createTestDb } from "../../tests/helpers/db";
@@ -27,7 +30,7 @@ async function main() {
   // The site signs with the secret for this computer, so we have to as well.
   Object.assign(process.env, { NODE_ENV: "development", SESSION_SECRET: "" });
   const db = await createTestDb();
-  const { shop, empty, closed, busy, one, bill } = await fill(db);
+  const { shop, empty, closed, busy, owner, one, bill, inChat } = await fill(db);
   const database = await serve(db.$client, DB_PORT);
   const site = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "-p", String(WEB_PORT)], {
     env: {
@@ -86,13 +89,19 @@ async function main() {
       { name: "closed-add", path: "/app/entries/new", userId: closed.userId },
       { name: "trash", path: "/app/trash", userId: shop.userId },
       { name: "trash-empty", path: "/app/trash", userId: empty.userId },
+      { name: "owner", path: "/app/owner", userId: owner.userId },
+      { name: "owner-invites", path: "/app/owner/invites", userId: owner.userId },
+      { name: "owner-customer", path: `/app/owner/customers/${empty.businessId}`, userId: owner.userId },
+      { name: "owner-settings", path: "/app/settings", userId: owner.userId },
+      { name: "not-the-owner", path: "/app/owner", userId: shop.userId },
+      { name: "nowhere", path: "/app/nowhere", userId: shop.userId },
       { name: "new-customer", path: "/app/entries", userId: empty.userId },
     ];
     // Both at the same time. Only the phone changes anything, after it has seen every page.
     const visit = async ([size, viewport]: [string, { width: number; height: number }]) => {
       const page = await browser.newPage({ viewport });
       page.on("console", (message) => {
-        if (message.type() === "error") problems.push(`${page.url()} (${size}): ${message.text()}`);
+        if (message.type() === "error" && !page.url().endsWith("/nowhere")) problems.push(`${page.url()} (${size}): ${message.text()}`);
       });
       page.on("pageerror", (error) => problems.push(`${page.url()} (${size}): ${error.message}`));
       for (const { name, path, userId } of pages) {
@@ -103,10 +112,10 @@ async function main() {
         }
         await page.goto(SITE + path, { waitUntil: "networkidle" });
         problems.push(...(await problemsOf(page)).map((problem) => `${name} (${size}): ${problem}`));
-        await page.screenshot({ path: `${PICTURES}/${name}-${size}.png`, fullPage: /^(entry-|add|home|categories|download|business|everything|close)/.test(name) });
+        await page.screenshot({ path: `${PICTURES}/${name}-${size}.png`, fullPage: /^(entry-|add|home|categories|download|business|everything|close|owner)/.test(name) });
       }
       if (size === "phone") {
-        problems.push(...(await walkThroughList(page, shop.userId)));
+        problems.push(...(await walkThroughList(page, shop.userId, inChat)));
         problems.push(...(await correctEntry(page, shop.userId, one.tax)));
         problems.push(...(await addEntries(page, shop.userId, bill)));
         problems.push(...(await changeCategories(page)));
@@ -115,6 +124,7 @@ async function main() {
         problems.push(...(await changeBusinessAndClose(page, empty.userId)));
       }
       await page.close();
+      if (size === "computer") problems.push(...(await runService(browser, owner.userId, shop.userId)));
     };
     const interrupted = async () => {
       const page = await browser.newPage({ viewport: SIZES.phone });
@@ -165,7 +175,7 @@ const problemsOf = (page: Page) =>
   });
 
 /** What a person does with the list. */
-async function walkThroughList(page: Page, userId: string): Promise<string[]> {
+async function walkThroughList(page: Page, userId: string, inChat: string): Promise<string[]> {
   const problems: string[] = [];
   const expectAddress = async (what: string, wanted: RegExp) => {
     await page.waitForURL(wanted, { timeout: 5000 }).catch(() => problems.push(`${what}: is at ${page.url()}`));
@@ -181,6 +191,8 @@ async function walkThroughList(page: Page, userId: string): Promise<string[]> {
   };
   const [overview, list] = [await sums("/app"), await sums("/app/entries")];
   if (overview !== list || !/[1-9]/.test(list)) problems.push(`the overview says ${overview} and the list ${list}`);
+  const [came, went] = overview.split(" / ");
+  if (!inChat.includes(`เงินเข้า ฿${came}\n`) || !inChat.includes(`เงินออก ฿${went}\n`)) problems.push(`the overview says ${overview} and the chat ${inChat}`);
   await page.goto(`${SITE}/app`, { waitUntil: "networkidle" });
   await page.locator("section", { hasText: "จ่ายไปกับอะไร" }).getByRole("link", { name: /ค่าเช่า/ }).click();
   await expectAddress("a category of the overview", /entries\?month=[\d-]+&in=expense&cat=/);
@@ -266,6 +278,70 @@ async function addEntries(page: Page, userId: string, known: Uint8Array): Promis
   await save.click();
   await expectText("บันทึก “กาแฟเย็น” แล้ว");
   await page.screenshot({ path: `${PICTURES}/entries-added-phone.png` });
+  return problems;
+}
+
+/** What the owner of the service does on the phone, and what a customer finds at the same address. */
+async function runService(browser: Browser, userId: string, customerId: string): Promise<string[]> {
+  const problems: string[] = [];
+  const page = await browser.newPage({ viewport: SIZES.phone });
+  page.on("pageerror", (error) => problems.push(`${page.url()} (owner): ${error.message}`));
+  const see = async (text: string | RegExp, state: "visible" | "hidden" = "visible") => {
+    await page.getByText(text).filter({ visible: true }).first().waitFor({ state, timeout: 8000 }).catch(() => problems.push(`owner: "${text}" is not ${state}`));
+  };
+  const logIn = async (id: string) => {
+    const { name, value } = await sessionCookie({ userId: id });
+    await page.context().addCookies([{ name, value, url: SITE, httpOnly: true }]);
+  };
+  await logIn(userId);
+  await page.goto(`${SITE}/app/settings`, { waitUntil: "networkidle" });
+  await page.getByRole("link", { name: /เจ้าของระบบ/ }).click();
+  await see("ใกล้ถึงเพดานแล้ว");
+  const text = await page.locator("main").innerText();
+  for (const secret of ["เจ๊หมวยผักสด", "ความลับในข้อความ"]) if (text.includes(secret)) problems.push(`owner: sees ${secret}`);
+  const budget = page.getByLabel("เพดานต่อวัน");
+  const save = page.getByRole("button", { name: "บันทึก" });
+  await budget.fill("มาก");
+  await save.click();
+  await see("ใส่เป็นดอลลาร์");
+  await budget.fill("2.5");
+  await save.click();
+  await see("บันทึกแล้ว");
+  await see("$2.50");
+  await see("ใกล้ถึงเพดานแล้ว", "hidden");
+
+  await page.getByRole("link", { name: /ร้านที่เพิ่งสมัครวันนี้/ }).click();
+  await page.waitForURL(/customers/);
+  await page.getByLabel("โควตาต่อเดือน").fill("300");
+  await page.getByRole("button", { name: "บันทึก" }).filter({ visible: true }).click();
+  await see("0 จาก 300 ใบ");
+  await page.getByRole("button", { name: "ระงับบัญชีนี้" }).click();
+  await page.screenshot({ path: `${PICTURES}/owner-suspending-phone.png`, fullPage: true });
+  await page.getByRole("button", { name: "ไม่ระงับ" }).click();
+
+  await page.goto(`${SITE}/app/owner/invites`, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "ออกรหัสให้ คุณสมชาย" }).click();
+  await page.getByRole("button", { name: /^ยกเลิกรหัส/ }).first().waitFor({ timeout: 8000 }).catch(() => problems.push("owner: no code for whoever waits"));
+  await page.getByRole("button", { name: "ออกรหัสใหม่" }).click();
+  const codes = page.getByRole("button", { name: /^ยกเลิกรหัส/ });
+  await codes.nth(1).waitFor({ timeout: 8000 }).catch(() => problems.push("owner: no new code"));
+  problems.push(...(await problemsOf(page)).map((problem) => `owner: ${problem}`));
+  await page.screenshot({ path: `${PICTURES}/owner-codes-phone.png`, fullPage: true });
+  await codes.nth(1).click();
+  await codes.nth(1).waitFor({ state: "detached", timeout: 8000 }).catch(() => problems.push("owner: the code is still there"));
+
+  await page.context().clearCookies();
+  await logIn(customerId);
+  for (const path of ["/app/owner", "/app/owner/invites", "/app/owner/customers/x"]) {
+    await page.goto(SITE + path, { waitUntil: "networkidle" });
+    await see("ไม่พบหน้านี้");
+    // Nor in the parts of the page that nobody sees. Its name in the tab is no secret.
+    const seen = (await page.content()).match(/คุณสมชาย|worker_died|ร้านที่เพิ่งสมัคร|.{20}\$\d+\.\d\d/);
+    if (seen) problems.push(`owner: a customer sees "${seen[0]}" at ${path}`);
+  }
+  await page.goto(`${SITE}/app/settings`, { waitUntil: "networkidle" });
+  if (await page.getByRole("link", { name: /เจ้าของระบบ/ }).count()) problems.push("owner: a customer sees the link");
+  await page.close();
   return problems;
 }
 
@@ -534,7 +610,23 @@ async function fill(db: Awaited<ReturnType<typeof createTestDb>>) {
   const asPdf = await add({ ...taxInvoice, fileId: pdf.id });
   const deleted = await add({ ...taxInvoice, description: "ซื้อซ้ำ", deletedAt: new Date() });
   const one = { typed: typed.id, photo: photo.id, foreign: foreign.id, tax: tax.id, pdf: asPdf.id, deleted: deleted.id };
-  return { shop, empty, closed, busy: { ...busy, entryId }, one, bill: bytes };
+
+  // Near the end of the quota of the shop, and of the budget for the AI of this day.
+  await db.insert(schema.aiUsage).values(
+    Array.from({ length: 82 }, () => ({ businessId, model: "gpt-6-luna", inputTokens: 7000, outputTokens: 260, costUsd: 0.0103, ms: 2900, outcome: "saved" })),
+  );
+  const owner = await addBusiness(db, "ร้านของเจ้าของระบบ");
+  const identity = { channel: "line", externalId: "U-owner" } as const;
+  await db.insert(schema.userIdentities).values({ ...identity, userId: owner.userId });
+  await db.insert(schema.serviceOwners).values(identity);
+  await db.insert(schema.inboundEvents).values({ channel: "line", externalId: "1", senderId: "U-owner", status: "failed", lastError: "worker_died", attempts: 4, payload: { kind: "text", text: "ความลับในข้อความ" } as never });
+  const [person] = await db.insert(schema.users).values({ name: "คุณสมชาย" }).returning();
+  await db.insert(schema.invites).values({ name: "คุณสมชาย", contact: "081-234-5678", userId: person.id });
+
+  const month = today.slice(0, 7);
+  const summary = monthText(month, await withScope(db, { userId: shop.userId }, (tx) => monthTotals(tx, businessId, month)), "");
+  const inChat = summary.kind === "text" ? summary.text : "";
+  return { shop, empty, closed, busy: { ...busy, entryId }, owner, one, bill: bytes, inChat };
 }
 
 main().catch((error) => {

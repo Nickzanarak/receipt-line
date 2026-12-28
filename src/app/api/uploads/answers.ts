@@ -46,6 +46,7 @@ export function limitText({ reached, quota }: Limits): string {
   if (reached === "useless") {
     return `วันนี้มีไฟล์ที่บันทึกไม่ได้ครบ ${USELESS_PER_DAY} ไฟล์ จึงหยุดอ่านถึงเที่ยงคืน ระหว่างนี้พิมพ์เองได้`;
   }
+  if (reached === "budget") return "วันนี้ระบบอ่านบิลได้ไม่ทันแล้ว จึงยังไม่ได้บันทึก กรุณาส่งใหม่พรุ่งนี้ ระหว่างนี้พิมพ์เองได้";
   const next = formatThaiMonth(addMonths(todayInBangkok().slice(0, 7), 1));
   return `เดือนนี้อ่านบิลครบ ${quota} ใบแล้ว เริ่มใหม่วันที่ 1 ${next} ระหว่างนี้พิมพ์เองได้`;
 }

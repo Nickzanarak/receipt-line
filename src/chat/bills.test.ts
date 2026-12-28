@@ -251,3 +251,39 @@ test("a picture that LINE no longer has is asked for again, and leaves nothing b
   expect(await chat.db.select().from(files)).toEqual([]);
   expect(await entries()).toEqual([]);
 });
+
+describe("near the end of what may be read", () => {
+  const use = (count: number, costUsd = 0) =>
+    chat.db.insert(aiUsage).values(
+      Array.from({ length: count }, () => ({
+        businessId: shop.businessId, model: "m", inputTokens: 1, outputTokens: 1, costUsd, ms: 1, outcome: "saved",
+      })),
+    );
+  beforeEach(() => {
+    chat.ai.answers = [bill()];
+  });
+
+  test("the card is followed by how many bills are left", async () => {
+    await use(79);
+    const { words } = await chat.send(shop.sender, await photo());
+    expect(words).toHaveLength(2);
+    expect(words[1].join()).toMatch(/80 จาก 100 ใบ เหลือ 20 ใบ/);
+    expect((await chat.send(shop.sender, await photo())).words).toHaveLength(1);
+  });
+
+  test("the last one says that it was the last", async () => {
+    await use(99);
+    const { words } = await chat.send(shop.sender, await photo());
+    expect(words[1].join()).toMatch(/ครบ 100 ใบ[\s\S]*วันที่ 1 [\s\S]*พิมพ์/);
+  });
+
+  test("once the budget of the day is used no AI is asked, and typing still works", async () => {
+    await use(1, 1);
+    const { text } = await chat.send(shop.sender, await photo());
+    expect(text).toMatch(/ยังไม่ได้บันทึก[\s\S]*พรุ่งนี้[\s\S]*พิมพ์/);
+    expect(await entries()).toEqual([]);
+    expect((await chat.send(shop.sender, { type: "text", text: "กาแฟ 65" })).text).toContain("฿65.00");
+    expect((await chat.send(shop.sender, { type: "text", text: "เมื่อเช้าไปซื้อของที่ตลาดหมด 320 นะ" })).text).toBeTruthy();
+    expect([chat.ai.calls, chat.ai.noteCalls]).toEqual([0, 0]);
+  });
+});

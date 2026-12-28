@@ -90,3 +90,30 @@ test("nothing is loaded once the quota is used up", async () => {
   expect(load).not.toHaveBeenCalled();
   await db.update(businesses).set({ monthlyQuota: 100 });
 });
+
+describe("how much of the quota is used", () => {
+  const used = (count: number) =>
+    db.insert(aiUsage).values(
+      Array.from({ length: count }, () => ({
+        businessId: shop.businessId, model: "m", inputTokens: 1, outputTokens: 1, costUsd: 0, ms: 1, outcome: "saved",
+      })),
+    );
+  const marks = (count: number) =>
+    Promise.all(Array.from({ length: count }, async () => take(makePhoto))).then((all) =>
+      all.map((taken) => (taken.kind === "saved" ? (taken.mark?.used ?? null) : taken.kind)),
+    );
+
+  test("is said once at 80%, also when bills come together, and once more with the last one", async () => {
+    await used(78);
+    expect((await marks(3)).toSorted()).toEqual([80, null, null]);
+    await used(18);
+    expect(await marks(1)).toEqual([100]);
+    expect(await marks(1)).toEqual(["limit"]);
+  });
+
+  test("is not said of a bill that does not count", async () => {
+    await used(79);
+    result = failed("ai_could_not_read");
+    expect(await marks(1)).toEqual([null]);
+  });
+});

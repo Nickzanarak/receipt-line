@@ -86,8 +86,10 @@ describe("over real connections", () => {
   test("every table reads the same as in the other tests, which use another driver", async () => {
     const business = await addFullBusiness(embedded, "full");
     await db.insert(schema.transactions).values(typedExpense(business));
+    await db.insert(schema.serviceOwners).values({ channel: "line", externalId: "U-owner" });
+    await db.insert(schema.serviceAlerts).values({ day: "2026-12-28", level: 80, aiBudgetUsd: 1.25 });
     const tables = Object.values(schema).filter((value) => is(value, PgTable)) as PgTable[];
-    expect(tables).toHaveLength(13);
+    expect(tables).toHaveLength(16);
     for (const table of tables) {
       const rows = await embedded.select().from(table);
       expect(rows, getTableName(table)).not.toEqual([]);

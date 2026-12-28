@@ -11,7 +11,7 @@ import { Notice } from "@/components/notice";
 import { getDb } from "@/db/client";
 import { withScope } from "@/db/scope";
 import { categoriesOf } from "@/entries/categories";
-import { billLimits } from "@/entries/limits";
+import { billLimits, isNearQuota } from "@/entries/limits";
 import { todayInBangkok } from "@/lib/thai-date";
 
 export const metadata = { title: "เพิ่มรายการ" };
@@ -47,7 +47,15 @@ async function NewEntry() {
           รูปหรือ PDF ครั้งละไม่เกิน 10 ไฟล์ ไฟล์ละไม่เกิน 10 MB แล้วระบบอ่านและจดให้ เดือนนี้อ่านได้อีก{" "}
           {Math.max(0, limits.quota - limits.used).toLocaleString("en")} ใบ
         </p>
-        {limits.reached && <Notice className="mb-4">{limitText(limits)}</Notice>}
+        {limits.reached ? (
+          <Notice className="mb-4">{limitText(limits)}</Notice>
+        ) : (
+          isNearQuota(limits) && (
+            <Notice className="mb-4">
+              ใกล้ครบแล้ว เดือนนี้อ่านไป {limits.used.toLocaleString("en")} จาก {limits.quota.toLocaleString("en")} ใบ พิมพ์เองไม่นับ
+            </Notice>
+          )
+        )}
         <Upload />
       </section>
       <section id="typed" className={`${card} scroll-mt-4`}>

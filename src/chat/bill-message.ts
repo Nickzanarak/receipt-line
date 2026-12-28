@@ -1,7 +1,7 @@
 import type { Actor } from "@/auth/actor";
 import { cardOf, duplicateCard } from "@/chat/actions";
 import type { ChatDeps } from "@/chat/handle";
-import { nextMonthName, NOT_SAVED, quotaUsedUp, SAY, tooManyUseless } from "@/chat/texts";
+import { nextMonthName, NOT_SAVED, quotaMark, quotaUsedUp, SAY, tooManyUseless } from "@/chat/texts";
 import type { Answer, Incoming } from "@/chat/types";
 import { TryLater } from "@/chat/work";
 import { type Limits, USELESS_PER_DAY } from "@/entries/limits";
@@ -20,7 +20,10 @@ export async function handleBill(
   });
   switch (taken.kind) {
     case "saved":
-      return [taken.duplicateOf ? duplicateCard(taken.duplicateOf, taken.entry) : cardOf(taken.entry)];
+      return [
+        taken.duplicateOf ? duplicateCard(taken.duplicateOf, taken.entry) : cardOf(taken.entry),
+        ...(taken.mark ? [quotaMark(taken.mark.quota, taken.mark.used, nextMonthName(todayInBangkok()))] : []),
+      ];
     case "refused":
       return [NOT_SAVED[taken.why]];
     case "limit":
@@ -34,5 +37,7 @@ export async function handleBill(
   }
 }
 
-const refusalFor = ({ reached, quota }: Limits): Answer =>
-  reached === "useless" ? tooManyUseless(USELESS_PER_DAY) : quotaUsedUp(quota, nextMonthName(todayInBangkok()));
+function refusalFor({ reached, quota }: Limits): Answer {
+  if (reached === "budget") return SAY.enoughForToday;
+  return reached === "useless" ? tooManyUseless(USELESS_PER_DAY) : quotaUsedUp(quota, nextMonthName(todayInBangkok()));
+}

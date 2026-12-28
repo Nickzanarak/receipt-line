@@ -1,8 +1,8 @@
-import type { NextRequest } from "next/server";
+import { after, type NextRequest } from "next/server";
 import { z } from "zod";
 import { CUT_OFF, type Finished, limitText, NOT_SAVED, problem, uploaded, whoAdds } from "@/app/api/uploads/answers";
 import type { ReadBill } from "@/bill/read-bill";
-import { readerFrom } from "@/chat/run";
+import { alertNow, readerFrom } from "@/chat/run";
 import { getDb } from "@/db/client";
 import { type Tx, withScope } from "@/db/scope";
 import { claimFile, releaseFile } from "@/entries/claim-file";
@@ -49,6 +49,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       { lastTry: true, limitKept: true },
     );
   } finally {
+    after(alertNow);
     // It ends by itself too, so this does not hide what went wrong before.
     await asThem((tx) => releaseFile(tx, businessId, fileId)).catch((error) => logError("a file stays claimed", error));
   }

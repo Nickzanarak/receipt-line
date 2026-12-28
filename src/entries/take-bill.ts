@@ -7,7 +7,7 @@ import { type Db, type Tx, withScope } from "@/db/scope";
 import { DUPLICATE, INCOMPLETE, noteUsage, SAVED } from "@/entries/ai-usage";
 import type { Who } from "@/entries/entry";
 import { billFileId, billPath, type FileSource } from "@/entries/file-id";
-import { billLimits, type Limits } from "@/entries/limits";
+import { billLimits, type Limits, markOf } from "@/entries/limits";
 import {
   readContextOf,
   type Saved,
@@ -30,7 +30,8 @@ export interface TakeDeps {
 export type NotSaved = Exclude<FailReason, "ai_unavailable" | "ai_could_not_read">;
 
 export type Taken =
-  | ({ kind: "saved" } & Saved)
+  /** `mark` when this bill brought them to 80% or to the end of their quota. */
+  | ({ kind: "saved"; mark?: Limits } & Saved)
   | { kind: "refused"; why: NotSaved }
   | { kind: "limit"; limits: Limits }
   /** Its sender took it back, or it cannot be had. Nothing of it is kept. */
@@ -108,9 +109,11 @@ export async function takeBill(
   const note = (outcome: string) => asThem((tx) => noteUsage(tx, businessId, result.usage, outcome));
   const save = async (bill: SavedBill, outcome: string): Promise<Taken> => {
     const saved = await asThem(async (tx) => {
+      // Holds back other bills of this business until this one is counted.
       const saved = await saveBill(tx, who, source, bill);
-      await noteUsage(tx, businessId, result.usage, saved.duplicateOf ? DUPLICATE : outcome);
-      return saved;
+      const counted = saved.duplicateOf ? DUPLICATE : outcome;
+      await noteUsage(tx, businessId, result.usage, counted);
+      return { ...saved, mark: counted === SAVED ? await markOf(tx, businessId) : undefined };
     });
     return { kind: "saved", ...saved };
   };

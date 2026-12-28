@@ -1,7 +1,8 @@
-import { beforeEach, expect, test } from "vitest";
-import { aiUsage, businesses } from "@/db/schema";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { aiUsage, businesses, serviceSettings } from "@/db/schema";
 import { withScope } from "@/db/scope";
 import { billLimits } from "@/entries/limits";
+import { startOfDay, todayInBangkok } from "@/lib/thai-date";
 import { addBusiness, createTestDb } from "../../tests/helpers/db";
 
 const db = await createTestDb();
@@ -59,4 +60,29 @@ test("20 reads a day that gave no entry are enough, typed text aside", async () 
 test("an outage of the AI is not the fault of the person", async () => {
   await use("ai_unavailable", "2026-12-31T17:10:00Z", 25);
   expect(await limits()).toMatchObject({ reached: null });
+});
+
+describe("the budget for the AI of a day", () => {
+  const spend = (costUsd: number, createdAt = new Date()) =>
+    db.insert(aiUsage).values({
+      businessId: other.businessId, model: "m", inputTokens: 1, outputTokens: 1, costUsd, ms: 1, outcome: "saved", createdAt,
+    });
+  const reached = async () => (await withScope(db, { userId: shop.userId }, (tx) => billLimits(tx, shop.businessId))).reached;
+  const setBudget = (aiBudgetUsd: number) => db.update(serviceSettings).set({ aiBudgetUsd });
+  afterEach(() => setBudget(1));
+
+  test("is one for all customers, and begins anew at midnight in Thailand", async () => {
+    await spend(5, new Date(startOfDay(todayInBangkok()).getTime() - 1000));
+    await spend(0.999999);
+    expect(await reached()).toBeNull();
+    await spend(0.000001);
+    expect(await reached()).toBe("budget");
+    await setBudget(1.5);
+    expect(await reached()).toBeNull();
+  });
+
+  test("of nothing stops the AI", async () => {
+    await setBudget(0);
+    expect(await reached()).toBe("budget");
+  });
 });

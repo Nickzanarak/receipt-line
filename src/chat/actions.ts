@@ -6,7 +6,8 @@ import type { EntryView } from "@/entries/entry";
 // them. Cards stay in the chat for years, so old words must keep working.
 
 const ABOUT_ENTRY = ["confirm", "edit", "paid", "delete", "restore", "add"] as const;
-const FROM_MENU = ["how", "month", "web", "quota", "help"] as const;
+/** "last-month" is not in the menu itself, but below the summary. */
+const FROM_MENU = ["how", "month", "last-month", "web", "quota", "help"] as const;
 export type MenuAction = (typeof FROM_MENU)[number];
 
 export type Action =

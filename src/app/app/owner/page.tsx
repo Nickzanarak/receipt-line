@@ -1,0 +1,201 @@
+import Link from "next/link";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { dayOf, forOwner, inDollars, timeOf } from "@/app/app/owner/for-owner";
+import { BudgetForm } from "@/app/app/owner/owner-forms";
+import { BackLink } from "@/components/back-link";
+import { RightIcon } from "@/components/icons";
+import { Notice } from "@/components/notice";
+import { formatThaiDate, formatThaiMonthInFull, todayInBangkok } from "@/lib/thai-date";
+import {
+  type AiCost,
+  aiCosts,
+  budgetOf,
+  type Customer,
+  customersOf,
+  openInvites,
+  type StuckWork,
+  stuckWork,
+} from "@/service/owner";
+
+export const metadata = { title: "เจ้าของระบบ" };
+
+const CARD = "min-w-0 rounded-card bg-card px-4 py-5";
+const count = (n: number) => n.toLocaleString("en");
+
+export default function OwnerPage() {
+  return (
+    <Suspense
+      fallback={
+        <>
+          <h1 className="sr-only">ตั้งค่า</h1>
+          <p role="status">กำลังโหลด…</p>
+        </>
+      }
+    >
+      <Owner />
+    </Suspense>
+  );
+}
+
+async function Owner() {
+  await connection();
+  const { customers, costs, stuck, invites, today } = await forOwner("/app/owner", async (tx) => ({
+    customers: await customersOf(tx),
+    costs: await aiCosts(tx),
+    stuck: await stuckWork(tx),
+    invites: await openInvites(tx),
+    today: (await budgetOf(tx))!,
+  }));
+  const waiting = invites.filter(({ code }) => !code).length;
+  return (
+    <>
+      <BackLink href="/app/settings">ตั้งค่า</BackLink>
+      <h1 className="mb-3 text-2xl font-bold">เจ้าของระบบ</h1>
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <div className="grid min-w-0 gap-4">
+          <Today {...today} />
+          <Link href="/app/owner/invites" className={`${CARD} flex items-center justify-between gap-3`}>
+            <span>
+              <span className="block text-lg font-bold">รหัสเชิญ</span>
+              <span className="block text-quiet">
+                รอรหัสอยู่ {count(waiting)} คน รหัสที่ยังไม่ถูกใช้ {count(invites.length - waiting)} รหัส
+              </span>
+            </span>
+            <RightIcon className="size-5 shrink-0" />
+          </Link>
+          <Stuck work={stuck} />
+        </div>
+        <div className="grid min-w-0 gap-4">
+          <Customers customers={customers} />
+          <Costs costs={costs} />
+        </div>
+      </div>
+    </>
+  );
+}
+
+function Today({ spent, budget }: { spent: number; budget: number }) {
+  const part = budget > 0 ? Math.min(1, spent / budget) : 1;
+  return (
+    <section className={CARD}>
+      <h2 className="text-lg font-bold">ค่า AI วันนี้</h2>
+      <p className="mt-1">
+        <span className="text-3xl font-bold tabular-nums">{inDollars(spent)}</span>{" "}
+        <span className="text-quiet">จากเพดาน {budget > 0 ? inDollars(budget) : "$0.00"}</span>
+      </p>
+      <span aria-hidden="true" className="mt-2 mb-4 block h-2 rounded-full bg-paper">
+        <span
+          style={{ width: `${part * 100}%` }}
+          className={`block h-full min-w-1 rounded-full ${part >= 0.8 ? "bg-problem" : "bg-brand"}`}
+        />
+      </span>
+      {part >= 0.8 && (
+        <Notice className="mb-4">
+          {part >= 1
+            ? "ถึงเพดานแล้ว ระบบหยุดอ่านบิลของลูกค้าทุกรายถึงเที่ยงคืน ลูกค้ายังพิมพ์จดได้ เพิ่มเพดานแล้วจะอ่านต่อทันที"
+            : "ใกล้ถึงเพดานแล้ว ถ้าถึง ระบบจะหยุดอ่านบิลของลูกค้าทุกรายถึงเที่ยงคืน"}
+        </Notice>
+      )}
+      <BudgetForm now={budget.toFixed(2)} />
+    </section>
+  );
+}
+
+function Customers({ customers }: { customers: Customer[] }) {
+  return (
+    <section className={CARD}>
+      <h2 className="text-lg font-bold">ลูกค้า {count(customers.length)} ราย</h2>
+      <ul className="mt-1 divide-y divide-line">
+        {customers.map(({ id, name, status, closesOn, used, quota, lastEntryAt }) => (
+          <li key={id}>
+            <Link href={`/app/owner/customers/${id}`} className="flex min-h-14 items-center justify-between gap-3 py-2">
+              <span className="min-w-0">
+                <span className="block font-semibold break-words">{name}</span>
+                <span className="block text-sm text-quiet">
+                  เดือนนี้ {count(used)}/{count(quota)} ใบ {lastEntryAt ? `จดล่าสุด ${dayOf(lastEntryAt)}` : "ยังไม่เคยจด"}
+                </span>
+                {status === "suspended" && <span className="block text-sm font-semibold text-problem">ระงับอยู่</span>}
+                {closesOn && <span className="block text-sm font-semibold text-problem">จะถูกลบ {formatThaiDate(closesOn)}</span>}
+              </span>
+              <RightIcon className="size-5 shrink-0" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+const KINDS: Record<string, string> = {
+  image: "รูปบิล",
+  file: "ไฟล์บิล",
+  text: "ข้อความ",
+  button: "การแตะปุ่ม",
+};
+
+function Stuck({ work }: { work: StuckWork[] }) {
+  return (
+    <section className={CARD}>
+      <h2 className="text-lg font-bold">งานที่ล้มหรือค้าง</h2>
+      <p className="text-sm text-quiet">จากแชท ใน 30 วันนี้ งานที่ล้ม ระบบบอกลูกค้าให้ส่งใหม่</p>
+      {work.length === 0 ? (
+        <p className="mt-3">ไม่มี ทุกอย่างทำงานปกติ</p>
+      ) : (
+        <ul className="mt-1 divide-y divide-line">
+          {work.map(({ id, businessName, kind, failed, error, attempts, createdAt }) => (
+            <li key={id} className="py-3">
+              <p className="font-semibold break-words">
+                {(kind && KINDS[kind]) ?? "งานอื่น"}ของ{businessName ? ` ${businessName}` : "คนที่ยังไม่สมัคร"}
+              </p>
+              <p className="text-sm break-words text-quiet">
+                {failed ? "ล้ม" : "ยังค้างอยู่"} ลองแล้ว {attempts} ครั้ง ส่งมา {timeOf(createdAt)}
+                {error && ` สาเหตุ: ${error}`}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function Costs({ costs }: { costs: AiCost[] }) {
+  const total = costs.reduce((sum, { costUsd }) => sum + costUsd, 0);
+  const read = costs.filter(({ outcome }) => outcome === "saved").reduce((sum, { calls }) => sum + calls, 0);
+  const days = new Map<string, { calls: number; costUsd: number }>();
+  for (const { day, calls, costUsd } of costs) {
+    const sum = days.get(day) ?? { calls: 0, costUsd: 0 };
+    days.set(day, { calls: sum.calls + calls, costUsd: sum.costUsd + costUsd });
+  }
+  return (
+    <section className={CARD}>
+      <h2 className="text-lg font-bold">ค่า AI เดือน{formatThaiMonthInFull(todayInBangkok().slice(0, 7))}</h2>
+      <p className="mt-1 text-3xl font-bold tabular-nums">{inDollars(total)}</p>
+      <p className="text-quiet">
+        อ่านบิลสำเร็จ {count(read)} ใบ
+        {read > 0 && ` คิดเป็น ${inDollars((total / read) * 100)} ต่อ 100 ใบ`}
+      </p>
+      {days.size > 0 && (
+        <table className="mt-3 w-full text-left tabular-nums">
+          <thead className="text-sm text-quiet">
+            <tr>
+              <th className="font-normal">วันที่</th>
+              <th className="text-right font-normal">ใช้ AI (ครั้ง)</th>
+              <th className="text-right font-normal">ค่าใช้จ่าย</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {[...days].reverse().map(([day, { calls, costUsd }]) => (
+              <tr key={day}>
+                <td className="py-1.5">{formatThaiDate(day)}</td>
+                <td className="py-1.5 text-right">{count(calls)}</td>
+                <td className="py-1.5 text-right">{inDollars(costUsd)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}

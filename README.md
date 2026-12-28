@@ -17,6 +17,7 @@ npm run dev      # in a second window
 | `npm test` | All tests, with a database in memory |
 | `npm run typecheck`, `npm run lint` | Types and style |
 | `npm run web:check` | Opens every page in a real browser as a phone and as a computer |
+| `npm run owner:online` | Names who may open the owner's page (`npm run owner` for the database on this computer) |
 | `npm run db:migrate` | Applies the migrations to the database in `.env.online` |
 
 Every push is checked on GitHub. A push to `main` also migrates the test database and goes online on the test site.

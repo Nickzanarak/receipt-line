@@ -18,7 +18,9 @@ let result: ReadResult;
 const readBill = vi.fn(async (): Promise<ReadResult> => result);
 vi.mock("@/db/client", () => ({ getDb: () => db }));
 vi.mock("@/storage/bill-files", () => ({ billFiles: () => files }));
-vi.mock("@/chat/run", () => ({ readerFrom: () => readBill }));
+const alertNow = vi.fn(async () => {});
+vi.mock("@/chat/run", () => ({ readerFrom: () => readBill, alertNow }));
+vi.mock("next/server", async (original) => ({ ...(await original<object>()), after: (run: () => unknown) => run() }));
 vi.mock("next/headers", () => ({
   cookies: async () => ({ get: () => (cookie === undefined ? undefined : { value: cookie }) }),
 }));
@@ -76,6 +78,8 @@ test("a bill sent from the web becomes one entry, however often a step is repeat
   expect(first).toMatchObject({ status: 200, entry: { amount: "1,284.00", check: null }, duplicateOf: null });
   expect(await end(id)).toEqual(first);
   expect(readBill).toHaveBeenCalledOnce();
+  // It has cost something.
+  expect(alertNow).toHaveBeenCalled();
   expect(await db.select().from(schema.transactions)).toMatchObject([
     { id: first.entry.id, sourceChannel: "web", sourceMessageId: id, createdBy: shop.userId },
   ]);

@@ -444,3 +444,40 @@ export const consents = pgTable(
     only("consents_my_own", isMe(t.userId)),
   ],
 );
+
+// The service itself. The app reaches these only through functions of the
+// database, which ask for themselves who wants to know.
+
+/** Who may open the owner's page, by the login of their chat app. `npm run owner` writes it. */
+export const serviceOwners = pgTable(
+  "service_owners",
+  { channel: channel().notNull(), externalId: text().notNull(), createdAt: createdAt() },
+  (t) => [primaryKey({ name: "service_owners_pk", columns: [t.channel, t.externalId] })],
+).enableRLS();
+
+/** One row. */
+export const serviceSettings = pgTable(
+  "service_settings",
+  {
+    id: boolean().primaryKey().default(true),
+    /** What the AI may cost in a day, for all customers together. */
+    aiBudgetUsd: numeric({ precision: 8, scale: 2, mode: "number" }).notNull().default(1),
+  },
+  (t) => [
+    check("service_settings_one_row", sql`${t.id}`),
+    check("service_settings_budget_range", sql`${t.aiBudgetUsd} between 0 and 1000`),
+  ],
+).enableRLS();
+
+/** What the owner has been told about the budget of a day. */
+export const serviceAlerts = pgTable(
+  "service_alerts",
+  {
+    day: date({ mode: "string" }).notNull(),
+    /** Per cent. */
+    level: smallint().notNull(),
+    aiBudgetUsd: numeric({ precision: 8, scale: 2, mode: "number" }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ name: "service_alerts_pk", columns: [t.day, t.level, t.aiBudgetUsd] })],
+).enableRLS();

@@ -9,21 +9,32 @@ import { type ChatDeps, createHandle } from "@/chat/handle";
 import { type ChatChannel, type Handle, work } from "@/chat/work";
 import { getDb } from "@/db/client";
 import type { Env } from "@/lib/env";
+import { alertOwner } from "@/service/alerts";
 import { billFiles } from "@/storage/bill-files";
 
 // Puts the bot together with the real LINE, AI, storage and database.
 
 const NOTE_TIMEOUT_MS = 15_000;
 
+/** Kept between requests, together with the access token for LINE. */
 let bot: { channel: ChatChannel; handle: Handle } | null = null;
 
 /** Works through these events and whatever else is waiting. */
 export async function workNow(ids: string[] = []) {
   const settings = lineBot();
   if (!settings) return { done: 0, later: 0, failed: 0 };
-  // Kept between requests, together with the access token for LINE.
   bot ??= create(createLineChannel(settings, webLink(process.env)));
-  return work({ db: getDb(), ...bot }, ids);
+  const counts = await work({ db: getDb(), ...bot }, ids);
+  await alertOwner({ db: getDb(), channel: bot.channel });
+  return counts;
+}
+
+/** The same alert after work that did not come through the chat. */
+export async function alertNow(): Promise<void> {
+  const settings = lineBot();
+  if (!settings) return;
+  bot ??= create(createLineChannel(settings, webLink(process.env)));
+  await alertOwner({ db: getDb(), channel: bot.channel });
 }
 
 function create(channel: ChatChannel) {

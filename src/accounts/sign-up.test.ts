@@ -183,7 +183,12 @@ test("the app can call what it needs, but not the helpers behind them", async ()
     select proname as name from pg_proc
     where pronamespace = 'private'::regnamespace and has_function_privilege('app', oid, 'execute')
     order by proname`);
-  expect(rows.map((row) => row.name)).toEqual([
+  const names = rows.map((row) => row.name as string);
+  // Those for the owner of the service ask who it is, see owner.test.ts and alerts.test.ts.
+  const forService = /^(service_|is_service_owner$|ai_alert|is_ai_budget_used$)/;
+  expect(names).not.toContain("ai_budget_today");
+  expect(names).not.toContain("require_service_owner");
+  expect(names.filter((name) => !forService.test(name))).toEqual([
     "allowed_business_ids",
     // These two refuse whoever is not our timer, see purge.test.ts.
     "businesses_with_chores",

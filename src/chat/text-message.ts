@@ -18,6 +18,7 @@ import { entriesOfMessage } from "@/entries/entry";
 import { hasTypedTooMuch, type NewNote, saveNotes, usualCategory } from "@/entries/save-notes";
 import { logError } from "@/lib/log";
 import { addDays, type IsoDate, todayInBangkok } from "@/lib/thai-date";
+import { isBudgetUsed } from "@/service/budget";
 
 type TextMessage = Extract<Incoming, { kind: "text" }>;
 
@@ -106,16 +107,16 @@ async function note(
   if (refused) return [refused];
   if (await asThem((tx) => hasTypedTooMuch(tx, actor))) return [SAY.tooOften];
 
-  const { categories, usual } = await asThem(async (tx) => {
+  const { categories, usual, mayAsk } = await asThem(async (tx) => {
     const categories = await categoriesOf(tx, actor.businessId);
     const usual: (Category | null)[] = [];
     for (const item of parsed.kind === "items" ? parsed.items : []) {
       usual.push(await usualCategory(tx, categories, actor.businessId, item));
     }
-    return { categories, usual };
+    return { categories, usual, mayAsk: !(await isBudgetUsed(tx)) };
   });
   const isKnown = parsed.kind === "items" && usual.every((category) => category !== null);
-  const answer = isKnown ? NOT_ASKED : await askAi(deps, message, categories, today);
+  const answer = isKnown || !mayAsk ? NOT_ASKED : await askAi(deps, message, categories, today);
 
   let notes: NewNote[];
   if (parsed.kind === "items") {

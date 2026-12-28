@@ -76,16 +76,27 @@ describe("a new database", () => {
       "inbound_events",
       "invites",
       "memberships",
+      "service_alerts",
+      "service_owners",
+      "service_settings",
       "transactions",
       "user_identities",
       "users",
     ]);
   });
 
-  test("marks every table with the business it belongs to, except those about a person", async () => {
+  test("marks every table with the business it belongs to, except those about a person or the service", async () => {
     const marked = await tableNames("business_id");
     const unmarked = (await tableNames()).filter((name) => !marked.includes(name));
-    expect(unmarked).toEqual(["businesses", "consents", "user_identities", "users"]);
+    expect(unmarked).toEqual([
+      "businesses",
+      "consents",
+      "service_alerts",
+      "service_owners",
+      "service_settings",
+      "user_identities",
+      "users",
+    ]);
   });
 
   test("is what the schema describes: no migration was forgotten", async () => {

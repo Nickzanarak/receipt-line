@@ -1,6 +1,6 @@
 import type { Actor } from "@/auth/actor";
 import type { NotSaved } from "@/entries/take-bill";
-import type { Answer } from "@/chat/types";
+import type { Answer, Button } from "@/chat/types";
 import type { MonthTotals } from "@/entries/month";
 import { formatBaht } from "@/lib/money";
 import { addDays, formatThaiDate, formatThaiMonth, type IsoDate } from "@/lib/thai-date";
@@ -18,6 +18,9 @@ export const SAY = {
   whatFor: text("ยอดนี้เป็นค่าอะไร\nพิมพ์ชื่อรายการแล้วตามด้วยยอด เช่น กาแฟ 65"),
   inDigits: text("ยังไม่ได้บันทึก ช่วยพิมพ์ยอดเป็นตัวเลขเต็ม เช่น ค่าเช่า 5000"),
   wholeAmount: text("ยังไม่ได้บันทึก ช่วยพิมพ์ยอดรวมทั้งหมดมาเลย เช่น ข้าวกล่อง 150"),
+  enoughForToday: text(
+    "วันนี้ระบบอ่านบิลได้ไม่ทันแล้ว จึงยังไม่ได้บันทึกใบนี้\nช่วยส่งใหม่พรุ่งนี้ หรือพิมพ์จดเองตอนนี้ได้ เช่น กาแฟ 65",
+  ),
   sendAgain: text("โหลดรูปนี้จาก LINE ไม่ได้ จึงยังไม่ได้บันทึก\nช่วยส่งรูปนี้ใหม่อีกครั้ง"),
   tooMany: text("จดได้ครั้งละไม่เกิน 5 รายการ จึงยังไม่ได้บันทึก\nช่วยแบ่งส่งเป็นหลายข้อความ"),
   tooOften: text("จดได้ไม่เกิน 60 ข้อความต่อชั่วโมง จึงยังไม่ได้บันทึกข้อความนี้\nรอสักครู่แล้วส่งใหม่"),
@@ -30,7 +33,7 @@ export const SAY = {
     "ถ่ายรูปบิลหรือสลิปแล้วส่งในแชทนี้ได้เลย ส่งหลายรูปพร้อมกันก็ได้\n\n• หนึ่งรูปต่อหนึ่งใบ ให้เห็นยอดเงินชัด\n• รับรูปจากอัลบั้ม สลิปธนาคาร และ PDF ไม่เกิน 5 หน้า\n• ไม่มีบิล พิมพ์เองได้ เช่น กาแฟ 65",
   ),
   help: text(
-    "พิมพ์จด: กาแฟ 65\nหลายรายการ: กาแฟ 65 + แท็กซี่ 200\nเงินเข้า: ขาย เค้ก 90\nย้อนหลัง: เมื่อวาน กาแฟ 65\n\nแก้: กดค้างที่การ์ด เลือก ตอบกลับ แล้วพิมพ์ เช่น ยอด 70\nลบ: กดปุ่ม ลบ บนการ์ด กู้คืนได้ใน 30 วัน\n\nดูยอดรวม: พิมพ์ สรุป\nดูจำนวนบิลที่เหลือ: พิมพ์ โควตา",
+    "พิมพ์จด: กาแฟ 65\nหลายรายการ: กาแฟ 65 + แท็กซี่ 200\nเงินเข้า: ขาย เค้ก 90\nย้อนหลัง: เมื่อวาน กาแฟ 65\n\nแก้: กดค้างที่การ์ด เลือก ตอบกลับ แล้วพิมพ์ เช่น ยอด 70\nลบ: กดปุ่ม ลบ บนการ์ด กู้คืนได้ใน 30 วัน\n\nดูยอดรวม: พิมพ์ สรุป หรือ สรุปเดือนที่แล้ว\nดูจำนวนบิลที่เหลือ: พิมพ์ โควตา",
   ),
 } satisfies Record<string, Answer>;
 
@@ -62,12 +65,31 @@ export const quotaText = (quota: number, used: number, nextMonth: string): Answe
     `เดือนนี้อ่านบิลไปแล้ว ${used} จาก ${quota} ใบ เหลือ ${Math.max(0, quota - used)} ใบ\nเริ่มนับใหม่วันที่ 1 ${nextMonth}\nรายการที่พิมพ์เองไม่นับ`,
   );
 
-export function monthText(month: string, totals: MonthTotals, address: string): Answer {
+/** Follows the bill that reached 80% or the end of the quota. */
+export const quotaMark = (quota: number, used: number, nextMonth: string): Answer =>
+  used < quota
+    ? text(`เดือนนี้อ่านบิลไปแล้ว ${used} จาก ${quota} ใบ เหลือ ${quota - used} ใบ\nเริ่มนับใหม่วันที่ 1 ${nextMonth}`)
+    : text(
+        `ใบนี้ครบ ${quota} ใบของเดือนนี้พอดี ใบต่อไปจะยังอ่านไม่ได้\nเริ่มใหม่วันที่ 1 ${nextMonth}\nระหว่างนี้พิมพ์จดเองได้ เช่น กาแฟ 65`,
+      );
+
+const dollars = (usd: number) => usd.toFixed(2);
+
+/** For the owner of the service. */
+export const budgetAlert = (level: 80 | 100, spent: number, budget: number): Answer =>
+  text(
+    level === 100
+      ? `⚠️ ค่า AI วันนี้ถึงเพดานแล้ว (${dollars(spent)} จาก ${dollars(budget)} ดอลลาร์)\nระบบหยุดอ่านบิลของลูกค้าทุกรายถึงเที่ยงคืน ลูกค้ายังพิมพ์จดได้\nเพิ่มเพดานได้ที่ ตั้งค่า > เจ้าของระบบ บนเว็บ`
+      : `ค่า AI วันนี้เกิน 80% ของเพดานแล้ว (${dollars(spent)} จาก ${dollars(budget)} ดอลลาร์)\nถ้าถึงเพดาน ระบบจะหยุดอ่านบิลถึงเที่ยงคืน\nเพิ่มเพดานได้ที่ ตั้งค่า > เจ้าของระบบ บนเว็บ`,
+  );
+
+/** The words and figures of the overview on the web. `address` opens it at this month. */
+export function monthText(month: string, totals: MonthTotals, address: string, more: Button[] = []): Answer {
   const { income, expense, net, toCheck, unpaid } = totals;
   const lines = [
     `สรุป ${formatThaiMonth(month)}`,
-    `รายรับ ฿${formatBaht(income)}`,
-    `รายจ่าย ฿${formatBaht(expense)}`,
+    `เงินเข้า ฿${formatBaht(income)}`,
+    `เงินออก ฿${formatBaht(expense)}`,
     `คงเหลือ ${net < 0 ? "-" : ""}฿${formatBaht(Math.abs(net))}`,
     toCheck > 0 && `ต้องตรวจ ${toCheck} รายการ`,
     unpaid > 0 && `ยังไม่จ่าย ${unpaid} รายการ (ไม่รวมในยอด)`,
@@ -75,7 +97,7 @@ export function monthText(month: string, totals: MonthTotals, address: string): 
   return {
     kind: "text",
     text: lines.filter(Boolean).join("\n"),
-    buttons: [{ label: "ดูบนเว็บ", url: address, main: true }],
+    buttons: [{ label: "ดูบนเว็บ", url: address, main: true }, ...more],
   };
 }
 

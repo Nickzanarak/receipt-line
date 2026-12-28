@@ -1,7 +1,9 @@
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { MENU, menuRequest } from "@/channels/line/menu";
 import { readAction } from "@/chat/actions";
-import { aiUsage, businesses } from "@/db/schema";
+import { aiUsage, businesses, transactions } from "@/db/schema";
+import { addMonths, formatThaiMonth } from "@/lib/thai-date";
 import { addTransaction } from "../../tests/helpers/db";
 import { type Chat, startChat } from "../../tests/helpers/chat";
 
@@ -15,6 +17,7 @@ beforeAll(async () => {
 afterAll(() => chat.stop());
 
 const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+const thisMonth = today.slice(0, 7);
 const tap = (data: string) => chat.send(shop.sender, { type: "button", data });
 
 describe("the menu below the chat", () => {
@@ -51,10 +54,26 @@ describe("what the menu answers", () => {
       docDate: today, total: 10000, direction: "income", categoryId: shop.incomeCategoryId,
     });
     const { text, buttons } = await tap("month");
-    for (const words of ["รายรับ ฿100.00", "รายจ่าย ฿65.00", "คงเหลือ ฿35.00", "ต้องตรวจ 1 รายการ", "ยังไม่จ่าย 1 รายการ"]) {
+    for (const words of ["เงินเข้า ฿100.00", "เงินออก ฿65.00", "คงเหลือ ฿35.00", "ต้องตรวจ 1 รายการ", "ยังไม่จ่าย 1 รายการ"]) {
       expect(text).toContain(words);
     }
-    expect(buttons).toMatchObject([{ uri: "https://receipts.example/app" }]);
+    // Read weeks later, it still opens the month that it is about.
+    expect(buttons).toMatchObject([{ uri: `https://receipts.example/app?month=${thisMonth}` }, { label: "เดือนที่แล้ว", data: "last-month" }]);
+  });
+
+  test.each([
+    ["the button", () => tap("last-month")],
+    ["สรุปเดือนที่แล้ว", () => chat.send(shop.sender, { type: "text", text: "สรุปเดือนที่แล้ว" })],
+    ["สรุปเดือนก่อน", () => chat.send(shop.sender, { type: "text", text: "สรุปเดือนก่อน" })],
+  ])("last month, asked with %s", async (_, ask) => {
+    const month = addMonths(thisMonth, -1);
+    await chat.db.delete(transactions).where(eq(transactions.description, "ของเดือนก่อน"));
+    await addTransaction(chat.db, shop, { docDate: `${month}-15`, total: 4200, description: "ของเดือนก่อน" });
+    const { text, buttons } = await ask();
+    expect(text).toContain(`สรุป ${formatThaiMonth(month)}`);
+    expect(text).toContain("เงินออก ฿42.00");
+    expect(buttons).toMatchObject([{ uri: `https://receipts.example/app?month=${month}` }]);
+    expect(buttons).toHaveLength(1);
   });
 
   test("how many bills are left", async () => {
@@ -76,8 +95,8 @@ describe("what the menu answers", () => {
   });
 
   test.each([
-    ["สรุปเดือนนี้", "รายรับ ฿"],
-    ["สรุป", "รายรับ ฿"],
+    ["สรุปเดือนนี้", "เงินเข้า ฿"],
+    ["สรุป", "เงินเข้า ฿"],
     ["โควตา", "จาก 100 ใบ"],
     ["วิธีส่งบิล", "ถ่ายรูปบิล"],
     ["ช่วยเหลือ", "ลบ"],
@@ -88,7 +107,7 @@ describe("what the menu answers", () => {
 
   test("also while the account is suspended", async () => {
     await chat.db.update(businesses).set({ status: "suspended" });
-    expect((await tap("month")).text).toContain("รายรับ ฿");
+    expect((await tap("month")).text).toContain("เงินเข้า ฿");
     await chat.db.update(businesses).set({ status: "active" });
   });
 });
