@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import { ABOUT, NAME, site } from "@/site/site";
+import { ABOUT, NAME, site, TEST_ADDRESS } from "@/site/site";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  metadataBase: site.address ? new URL(site.address) : undefined,
+  metadataBase: new URL(site.address ?? TEST_ADDRESS),
   title: { default: `${NAME}: ส่งรูปบิลใน LINE เดี๋ยวจดให้`, template: `%s | ${NAME}` },
   description: ABOUT,
   openGraph: { siteName: NAME, locale: "th_TH", type: "website" },

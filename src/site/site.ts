@@ -16,6 +16,8 @@ export const ABOUT = "ส่งรูปบิลใน LINE แล้วได�
 
 /** Everybody may know it. Strangers get no further than the invite code. */
 const TEST_BOT = "@435apwrk";
+/** Where chat apps get the preview picture of a link to the test site. */
+export const TEST_ADDRESS = "https://receipt-line-lake.vercel.app";
 
 export type Site = typeof BRAND & {
   /** For customers. Otherwise it is the test site, or this computer. */

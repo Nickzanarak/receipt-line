@@ -66,55 +66,72 @@
 
 ### Task F1: The website
 
-- [ ] `site.test.ts`: `siteFrom(env)` gives `isLive` only with `SITE_ADDRESS`; `missingForCustomers(site, versions)` names contact, operator, LINE ID and every version that starts with `draft`; an address that is not `https://` is refused.
-- [ ] `next.config.ts` stops a live build while something is missing.
-- [ ] Front page: a chat with an invented bill and the card that the bot answers with, what it cannot read marked on both; ways to send; the web and Excel; questions; add on LINE, log in, queue.
-- [ ] `/how`: send, type, correct, delete, sum up, download. `examples.test.ts` runs every example through `parseNote`, `parseChange` and `menuWord`.
-- [ ] `/contact`. Without a contact it says that there is none yet.
-- [ ] `/waiting` reached after the login of a newcomer (`newcomerPath(next)`), anything else still leads to `/sign-up`.
-- [ ] `robots.ts`, `sitemap.ts`, titles, a preview picture. Test: the test site forbids everything, the live one only `/app`, `/api` and the login.
-- [ ] `web:check` opens every page on both sizes, without a login.
+- [x] `site.test.ts`: `siteFrom(env)` gives `isLive` only with `SITE_ADDRESS`; `missingForCustomers(site, versions)` names contact, operator, LINE ID and every version that starts with `draft`; an address that is not `https://` is refused.
+- [x] `next.config.ts` stops a live build while something is missing.
+- [x] Front page: a chat with an invented bill and the card that the bot answers with, what it cannot read marked on both; ways to send; the web and Excel; questions; add on LINE, log in, queue.
+- [x] `/how`: send, type, correct, delete, sum up, download. `examples.test.ts` runs every example through `parseNote`, `parseChange` and `menuWord`.
+- [x] `/contact`. Without a contact it says that there is none yet.
+- [x] `/waiting` reached after the login of a newcomer (`newcomerPath(next)`), anything else still leads to `/sign-up`.
+- [x] `robots.ts`, `sitemap.ts`, titles, a preview picture. Test: the test site forbids everything, the live one only `/app`, `/api` and the login.
+- [x] `web:check` opens every page on both sizes, without a login.
 
 ### Task F2: Policies
 
-- [ ] Drafts of the privacy policy (Section 23 of the PDPA: purposes, legal basis, what is kept how long, who receives it, rights, contact) and the terms, each marked as a draft. Every claim checked against the code.
-- [ ] `POLICY_VERSIONS` becomes `draft-2`. A notice in the web app until it is accepted. Test: accepted once, only for oneself, both documents.
-- [ ] The owner can remove somebody from the queue, since the policy promises it.
-- [ ] `docs/questions-for-lawyer.md`.
+- [x] Drafts of the privacy policy (Section 23 of the PDPA: purposes, legal basis, what is kept how long, who receives it, rights, contact) and the terms, each marked as a draft. Every claim checked against the code.
+- [x] `POLICY_VERSIONS` becomes `draft-2`. A notice in the web app until it is accepted. Test: accepted once, only for oneself, both documents.
+- [x] The owner can remove somebody from the queue, since the policy promises it.
+- [x] `docs/questions-for-lawyer.md`.
 - [ ] **Waits for the owner:** a lawyer reads both, then `draft` goes from the versions.
 
 ### Task F3: Backups
 
-- [ ] `store.ts`: `BackupStore { put, get, list, remove }`, in a folder and on S3 (tested with a server that checks method, path and signature header).
-- [ ] `snapshot.ts`: `takeSnapshot(db)` reads all tables in one read-only transaction; `putBack(db, snapshot)` fills an empty database, in the order of the references. Test: a full business comes back equal in every column of every table; refused when somebody is in there, or when the migrations differ.
-- [ ] `backup.ts`: `backUp({ db, files, store, now })` returns counts. Order: pictures, database, then what is no longer needed. Pictures are checked by their hash. Tests: a second run copies nothing; what is deleted goes after 7 days; an empty database removes nothing; a missing picture is reported.
-- [ ] `restore.ts`: database, then pictures, each checked by its hash.
-- [ ] The owner's page says when the last backup was, and warns after two days.
-- [ ] `backup.yml`, off until its storage is set up.
-- [ ] Try it: the test site into a folder on this computer, back into an empty database, compare.
+- [x] `store.ts`: `BackupStore { put, get, list, remove }`, in a folder and on S3 (tested with a server that checks method, path and signature header).
+- [x] `snapshot.ts`: `takeSnapshot(db)` reads all tables in one read-only transaction; `putBack(db, snapshot)` fills an empty database, in the order of the references. Test: a full business comes back equal in every column of every table; refused when somebody is in there, or when the migrations differ.
+- [x] `backup.ts`: `backUp({ db, files, store, now })` returns counts. Order: pictures, database, then what is no longer needed. Pictures are checked by their hash. Tests: a second run copies nothing; what is deleted goes after 7 days; an empty database removes nothing; a missing picture is reported.
+- [x] `restore.ts`: database, then pictures, each checked by its hash.
+- [x] The owner's page says when the last backup was, and warns after two days.
+- [x] `backup.yml`, off until its storage is set up.
+- [x] Try it: the test site into a folder on this computer, back into an empty database, compare.
 - [ ] **Waits for the owner:** an account at Cloudflare. Then the same trial with R2 and an empty Supabase project.
 
 ### Task F4: Security
 
-- [ ] `routes.test.ts`: every route of the site, called by a stranger, answers with a refusal; every server action asks who is calling.
-- [ ] `security-headers.test.ts` and `next.config.ts`; `web:check` reports what the policy blocks.
-- [ ] The connection to the database checks the certificate.
-- [ ] `npm audit`, the whole Git history searched for keys, every `console` and `logError` read.
-- [ ] Findings and what was done about them at the end of this plan.
+- [x] `routes.test.ts`: every route of the site, called by a stranger, answers with a refusal; every server action asks who is calling.
+- [x] `security-headers.test.ts` and `next.config.ts`; `web:check` reports what the policy blocks.
+- [x] The connection to the database checks the certificate.
+- [x] `npm audit`, the whole Git history searched for keys, every `console` and `logError` read.
+- [x] Findings and what was done about them at the end of this plan.
 
 ### Task F5: On real phones
 
-- [ ] `docs/phone-test.md`: from adding the bot to the Excel file, one table to tick for iPhone and Android.
+- [x] `docs/phone-test.md`: from adding the bot to the Excel file, one table to tick for iPhone and Android.
 - [ ] **Waits for the owner:** both phones.
 
 ### Task F6: The live system
 
-- [ ] `npm run live:setup`, `invites:live`, `owner:live`, `line:live` with `.env.live`. `settings.test.ts`: a value shared with the test site is refused, by name and without showing it.
-- [ ] `ci.yml` deploys the branch `production` to the environment `production`, in Singapore, with a timer every 10 minutes (`vercel.live.json`). `main` still goes to the test site.
-- [ ] `docs/setup-live.md`, step by step.
+- [x] `npm run live:setup`, `invites:live`, `owner:live`, `line:live` with `.env.live`. `settings.test.ts`: a value shared with the test site is refused, by name and without showing it.
+- [x] `ci.yml` deploys the branch `production` to the environment `production`, in Singapore, with a timer every 10 minutes (`vercel.live.json`). `main` still goes to the test site.
+- [x] `docs/setup-live.md`, step by step.
 - [ ] **Waits for the owner:** name, domain, logo, contact, Vercel Pro and Supabase Pro (45 dollars a month), a second LINE account and its registration with an agency partner, new keys, and the word to open.
 
 ### After the last task
 
-- [ ] Whole suite, typecheck, lint, build, `npm run web:check`. Break the rules in Review Focus one at a time and see a test fail.
-- [ ] Push to `main`, look at the test site.
+- [x] Whole suite, typecheck, lint, build, `npm run web:check`. Break the rules in Review Focus one at a time and see a test fail.
+- [x] Push to `main`, look at the test site.
+
+## Findings of the security check (Task F4)
+
+| Looked at | Found | Done |
+|---|---|---|
+| Every `route.ts` and every server action, called without a login | All refuse before they reach the database, the storage or the AI | `src/app/strangers.test.ts` finds new ones by itself |
+| Connection to the database | Encrypted, but the certificate was not checked: somebody in between could have read everything | Checked against Supabase's own root, for the site, the scripts and the migrations. Tried on the test site |
+| Headers | Only HSTS. Another site could have shown ours in a frame | `src/lib/security-headers.ts` |
+| Packages | `npm audit`: nothing in what runs online. Four moderate ones in the development server of a tool (esbuild in drizzle-kit), which we do not use | Nothing. The fix would be an older drizzle-kit |
+| Git history | No key in it | |
+| Logs | Names of errors and of AI models only | |
+| Known limit | The content policy allows inline scripts, see Decisions | React writes what people typed as text |
+
+## What was tried for real
+
+- 28 Dec 2026: the test site was copied into a folder on this computer and brought back into an empty database: 52 rows in 16 tables equal (except the time of the backup itself), the picture equal byte by byte. The copy is deleted. R2 itself and the nightly job have not run yet: they wait for the account.
+- The deployment of the branch `production` has not run yet either.

@@ -2,6 +2,8 @@ import { Suspense } from "react";
 import { LineButton } from "@/components/line-button";
 import { Notice } from "@/components/notice";
 
+export const metadata = { title: "เข้าสู่ระบบ" };
+
 const PROBLEMS: Record<string, string> = {
   expired: "หมดเวลาเข้าสู่ระบบ หรือเปิดไว้หลายหน้า กรุณาลองอีกครั้ง",
   cancelled: "คุณกดยกเลิกที่ LINE จึงยังไม่ได้เข้าสู่ระบบ",
