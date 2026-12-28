@@ -47,6 +47,8 @@ async function Download({ searchParams }: Pick<Props, "searchParams">) {
       <p className="mt-1 mb-3">ได้ไฟล์เดียว มีหน้ารวมและหน้าของแต่ละเดือน แยกรายรับกับรายจ่าย พร้อมลิงก์เปิดบิลแต่ละใบ</p>
       <div className="rounded-card bg-card px-4 py-5">
         <DownloadForm
+          // The page stays alive when it is left, and with it the choice for the month before.
+          key={month}
           ranges={[
             { value: "this-month", label: "เดือนนี้", hint: formatThaiMonthInFull(thisMonth) },
             { value: "last-month", label: "เดือนก่อน", hint: formatThaiMonthInFull(lastMonth) },

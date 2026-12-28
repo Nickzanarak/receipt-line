@@ -27,7 +27,7 @@ async function main() {
   // The site signs with the secret for this computer, so we have to as well.
   Object.assign(process.env, { NODE_ENV: "development", SESSION_SECRET: "" });
   const db = await createTestDb();
-  const { shop, empty, closed, one, bill } = await fill(db);
+  const { shop, empty, closed, busy, one, bill } = await fill(db);
   const database = await serve(db.$client, DB_PORT);
   const site = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "-p", String(WEB_PORT)], {
     env: {
@@ -116,7 +116,17 @@ async function main() {
       }
       await page.close();
     };
-    await Promise.all(Object.entries(SIZES).map(visit));
+    const interrupted = async () => {
+      const page = await browser.newPage({ viewport: SIZES.phone });
+      page.on("pageerror", (error) => problems.push(`${page.url()} (interrupted): ${error.message}`));
+      page.setDefaultTimeout(8000);
+      // The first page has to be built while the others are, too.
+      page.setDefaultNavigationTimeout(30_000);
+      problems.push(...(await goWrong(page, busy.userId, busy.entryId).catch((error: Error) => [`interrupted, at ${page.url()}: ${error.message.replace(/\s+/g, " ").slice(0, 300)}`])));
+      await page.close();
+    };
+    // `npm run web:check -- interrupted` for only that part.
+    await Promise.all([...(process.argv.includes("interrupted") ? [] : Object.entries(SIZES).map(visit)), interrupted()]);
   } finally {
     await browser.close();
     if (process.platform === "win32") {
@@ -259,6 +269,92 @@ async function addEntries(page: Page, userId: string, known: Uint8Array): Promis
   return problems;
 }
 
+/** Everyday use where something typed could be lost: twice in a row, without a connection, after the login has ended. */
+async function goWrong(page: Page, userId: string, entryId: string): Promise<string[]> {
+  const problems: string[] = [];
+  const see = async (what: string, text: string | RegExp, state: "visible" | "hidden" = "visible") => {
+    await page.getByText(text).filter({ visible: true }).first().waitFor({ state, timeout: 12_000 }).catch(() => problems.push(`${what}: "${text}" is not ${state}`));
+  };
+  const expectValue = async (what: string, wanted: string) => {
+    const value = await amount.inputValue().catch(() => "no field");
+    if (value !== wanted) problems.push(`${what}: the amount is "${value}" and not "${wanted}"`);
+  };
+  const amount = page.getByRole("textbox", { name: "ยอดชำระ" });
+  const save = page.getByRole("button", { name: "บันทึก", exact: true });
+  const logIn = async () => {
+    const { name, value } = await sessionCookie({ userId });
+    await page.context().addCookies([{ name, value, url: SITE, httpOnly: true }]);
+  };
+  const cutOff = (isCut: boolean) =>
+    isCut ? page.route("**/*", (route) => (route.request().method() === "POST" ? route.abort() : route.continue())) : page.unroute("**/*");
+  const type = async (total: string, what: string) => {
+    await amount.fill(total);
+    await page.getByRole("textbox", { name: "รายละเอียด" }).fill(what);
+    await save.click();
+  };
+
+  await logIn();
+  await page.goto(`${SITE}/app/entries/new`, { waitUntil: "networkidle" });
+  await type("65", "รายการหนึ่ง");
+  await see("two in a row", "บันทึก “รายการหนึ่ง” แล้ว");
+  await page.getByRole("link", { name: "เพิ่มอีก" }).click();
+  await amount.waitFor();
+  await expectValue("two in a row", "");
+  await type("120", "รายการสอง");
+  await see("two in a row", "บันทึก “รายการสอง” แล้ว");
+
+  await page.getByRole("link", { name: "เพิ่ม", exact: true }).click();
+  await amount.waitFor();
+  await cutOff(true);
+  await type("77", "รายการสาม");
+  await see("no connection", /ตรวจอินเทอร์เน็ต/);
+  await expectValue("no connection", "77");
+  await cutOff(false);
+  await page.context().clearCookies();
+  await save.click().catch(() => {});
+  await see("a login that ended", "เข้าสู่ระบบใหม่");
+  await expectValue("a login that ended", "77");
+  await page.screenshot({ path: `${PICTURES}/add-login-ended-phone.png`, fullPage: true });
+  await logIn();
+  await save.click().catch(() => {});
+  await see("a login that ended", "บันทึก “รายการสาม” แล้ว");
+
+  const entry = `${SITE}/app/entries/${entryId}`;
+  await page.goto(entry, { waitUntil: "networkidle" });
+  await amount.fill("999");
+  await see("not saved", "ยังไม่ได้บันทึก");
+  await page.getByRole("link", { name: "รายการ" }).first().click();
+  await page.waitForURL(/\/app\/entries(\?|$)/);
+  await page.goBack();
+  await see("coming back", /แก้ไว้แต่ยังไม่ได้บันทึก/);
+  await expectValue("coming back", "999");
+  await page.screenshot({ path: `${PICTURES}/entry-not-saved-phone.png`, fullPage: true });
+  await cutOff(true);
+  await save.click();
+  await see("correcting without a connection", /ตรวจอินเทอร์เน็ต/);
+  await expectValue("correcting without a connection", "999");
+  await cutOff(false);
+  await save.click();
+  await see("saved", "บันทึกแล้ว");
+  await see("saved", /ยังไม่ได้บันทึก/, "hidden");
+  await amount.fill("888");
+  await see("changed again", "บันทึกแล้ว", "hidden");
+
+  // Whoever has looked at one month and then asks for another gets that one. Without loading the page anew.
+  await page.goto(`${SITE}/app/entries`, { waitUntil: "networkidle" });
+  const download = page.getByRole("link", { name: "โหลดเป็น Excel" });
+  for (const wanted of ["เดือนนี้", "เดือนก่อน"]) {
+    await download.click();
+    await page.waitForURL(/download/);
+    await page.getByRole("radio", { name: wanted, checked: true }).waitFor({ timeout: 8000 }).catch(() => problems.push(`download: ${wanted} is not chosen`));
+    if (wanted === "เดือนก่อน") break;
+    await page.goBack();
+    await page.getByRole("link", { name: "เดือนก่อนหน้า" }).click();
+    await page.waitForURL(/entries\?.*month=/);
+  }
+  return problems;
+}
+
 /** Adds, renames and removes a category, then takes an entry out of the trash. */
 async function changeCategories(page: Page): Promise<string[]> {
   const problems: string[] = [];
@@ -381,6 +477,9 @@ async function fill(db: Awaited<ReturnType<typeof createTestDb>>) {
   const shop = await addBusiness(db, "บ้านสวนกาแฟ");
   const empty = await addBusiness(db, "ร้านที่เพิ่งสมัครวันนี้และมีชื่อยาวมากจนต้องขึ้นบรรทัดใหม่");
   const closed = await addBusiness(db, "ร้านที่ปิดบัญชีแล้ว");
+  const busy = await addBusiness(db, "ร้านที่เน็ตหลุดบ่อย");
+  const { id: entryId } = await addTransaction(db, busy, { docDate: todayInBangkok(), description: "ค่าน้ำแข็ง", total: 51300 });
+  await addTransaction(db, busy, { docDate: addDays(`${todayInBangkok().slice(0, 8)}01`, -1), description: "ค่าน้ำดื่ม", total: 9900 });
   await db.update(schema.businesses).set({ deleteAfter: new Date(Date.now() + 5 * 24 * 3600_000) }).where(eq(schema.businesses.id, closed.businessId));
   const { businessId } = shop;
   const added = await db
@@ -435,7 +534,7 @@ async function fill(db: Awaited<ReturnType<typeof createTestDb>>) {
   const asPdf = await add({ ...taxInvoice, fileId: pdf.id });
   const deleted = await add({ ...taxInvoice, description: "ซื้อซ้ำ", deletedAt: new Date() });
   const one = { typed: typed.id, photo: photo.id, foreign: foreign.id, tax: tax.id, pdf: asPdf.id, deleted: deleted.id };
-  return { shop, empty, closed, one, bill: bytes };
+  return { shop, empty, closed, busy: { ...busy, entryId }, one, bill: bytes };
 }
 
 main().catch((error) => {

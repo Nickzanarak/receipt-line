@@ -2,18 +2,24 @@ import { transactions } from "@/db/schema";
 import type { Tx } from "@/db/scope";
 import { applyChange, type Change, type Changeable } from "@/entries/apply-change";
 import { categoriesOf, pickCategory } from "@/entries/categories";
+import { changeEntry } from "@/entries/change-entry";
 import { entriesOfMessage, type EntryView, type Who } from "@/entries/entry";
 
 /** An entry as typed into the form. */
 export type Typed = Change & Required<Pick<Change, "direction" | "total" | "docDate" | "category" | "description" | "paid">>;
 
-/** Makes an entry of what was typed on the web. A second time, it gives the one from the first time. */
+/**
+ * Makes an entry of what was typed on the web. A second time, it gives the one
+ * from the first time, with what was corrected in the form since: the answer to
+ * the first time may have got lost.
+ */
 export async function saveTyped(
   tx: Tx,
-  { userId, businessId }: Who,
+  who: Who,
   formId: string,
   { category, ...typed }: Typed,
 ): Promise<EntryView> {
+  const { userId, businessId } = who;
   const empty: Changeable = {
     status: "incomplete",
     direction: typed.direction,
@@ -36,8 +42,8 @@ export async function saveTyped(
   // The same rules as for a correction, so that amounts which do not add up are marked.
   const entry = applyChange(empty, typed);
   const source = { channel: "web", messageId: formId } as const;
-  const { id: categoryId } = pickCategory(await categoriesOf(tx, businessId), entry.direction, category);
-  await tx
+  const { id: categoryId, name } = pickCategory(await categoriesOf(tx, businessId), entry.direction, category);
+  const added = await tx
     .insert(transactions)
     .values({
       ...entry,
@@ -55,7 +61,10 @@ export async function saveTyped(
         transactions.sourceMessageId,
         transactions.sourceItem,
       ],
-    });
+    })
+    .returning({ id: transactions.id });
   const [saved] = await entriesOfMessage(tx, source, { withDeleted: true });
-  return saved;
+  if (added.length > 0) return saved;
+  const changed = await changeEntry(tx, who, saved.id, { ...typed, category: name });
+  return changed.ok ? changed.entry : saved;
 }

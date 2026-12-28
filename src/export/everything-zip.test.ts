@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { strFromU8, unzipSync } from "fflate";
 import { beforeEach, expect, test, vi } from "vitest";
 import * as schema from "@/db/schema";
@@ -114,6 +115,18 @@ test("many bills come in parts that can be loaded in time", async () => {
   expect(zips[0]![WORKBOOK]).toBeDefined();
   expect(zips.flatMap((zip) => Object.entries(zip!).filter(([name]) => name !== WORKBOOK).map(([, bytes]) => bytes[0]))).toEqual(bills.map(({ content }) => content));
   expect([await open(4), await open(0)]).toEqual([null, null]);
+});
+
+test("nothing is missing between the parts when an entry is deleted or added in between", async () => {
+  const third = PART_BYTES * 0.4;
+  const bills = [];
+  for (let i = 0; i < 6; i++) bills.push(await addBill({ docDate: `2026-12-0${6 - i}` }, { sizeBytes: third }));
+  const found = [await open(1)];
+  await db.update(schema.transactions).set({ deletedAt: new Date() }).where(eq(schema.transactions.id, bills[0].id));
+  await addBill({ docDate: "2026-11-01" }, { sizeBytes: third });
+  found.push(await open(2), await open(3), await open(4));
+  const contents = found.flatMap((zip) => Object.entries(zip!).filter(([name]) => !name.endsWith(".xlsx")).map(([, [content]]) => content));
+  expect(contents).toEqual([...bills.map(({ content }) => content), number]);
 });
 
 test("a new account has one part with an empty workbook", async () => {

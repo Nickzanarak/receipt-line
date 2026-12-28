@@ -168,6 +168,16 @@ describe("the other amounts", () => {
   });
 });
 
+test("a VAT that is too large stays in doubt until it is looked at", () => {
+  const doubts: Changeable["doubts"] = [{ field: "vat", why: "too_large" }];
+  const odd: Partial<Changeable> = { subtotal: 100000, vat: 50000, total: 150000, kind: "receipt", status: "needs_review", doubts };
+  expect(apply({ discount: 0 }, odd)).toMatchObject({ status: "needs_review", doubts });
+  expect(apply({ total: 150000 }, odd)).toMatchObject({ status: "needs_review", doubts });
+  expect(apply({ vat: 50000 }, odd)).toMatchObject({ status: "saved", doubts: [] });
+  // With this total the same VAT is in order.
+  expect(apply({ total: 800000 }, odd)).toMatchObject({ status: "saved", doubts: [] });
+});
+
 test("the gap between the amounts and the total is named", () => {
   expect(gapOf({ ...invoice, vat: 4800 })).toBe(-3600);
   expect(gapOf({ ...invoice, vat: 8450 })).toBe(0);

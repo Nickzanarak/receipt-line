@@ -8,10 +8,10 @@ import { type ChatDeps, createHandle } from "@/chat/handle";
 import { receive } from "@/chat/queue";
 import { type ChatChannel, work } from "@/chat/work";
 import { inboundEvents, userIdentities } from "@/db/schema";
-import type { BillFiles } from "@/storage/bill-files";
 import type { Doing } from "../../scripts/line/messaging";
 import { STAND_IN_CHANNEL, startLine } from "../../scripts/line/stand-in";
 import { addBusiness, createTestDb, type TestBusiness } from "./db";
+import { memoryFiles } from "./files";
 
 const webLink = (path: string) => `https://receipts.example${path}`;
 const usage: Usage = { model: "gpt-6-luna", inputTokens: 7000, outputTokens: 260, ms: 2900 };
@@ -32,14 +32,8 @@ export async function startChat() {
   const line = await startLine(0);
   const channel = createLineChannel({ ...STAND_IN_CHANNEL, apiUrl: line.url, dataUrl: line.url }, webLink);
 
-  const stored = new Map<string, Uint8Array>();
-  const files: BillFiles = {
-    put: async (path, bytes) => void stored.set(path, bytes),
-    get: async (path) => stored.get(path) ?? null,
-    remove: async (paths) => paths.forEach((path) => stored.delete(path)),
-    link: async (path) => `https://storage.example/${path}`,
-    uploadLink: async (path) => `https://storage.example/upload/${path}`,
-  };
+  const files = memoryFiles();
+  const { stored } = files;
 
   /** What the AI answers next. The last one stays. */
   const ai = {

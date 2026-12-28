@@ -15,8 +15,11 @@ export interface Limits {
   reached: "quota" | "useless" | null;
 }
 
-/** What this business may still have read. Months and days begin at midnight in Thailand. */
-export async function billLimits(tx: Tx, businessId: string, now = new Date()): Promise<Limits> {
+/**
+ * What this business may still have read. Months and days begin at midnight in
+ * Thailand. `reading` is how many bills are being read now and not yet counted.
+ */
+export async function billLimits(tx: Tx, businessId: string, now = new Date(), reading = 0): Promise<Limits> {
   const today = todayInBangkok(now);
   const count = (since: IsoDate, outcome: ReturnType<typeof eq>) =>
     tx.$count(
@@ -29,6 +32,6 @@ export async function billLimits(tx: Tx, businessId: string, now = new Date()): 
     .where(eq(businesses.id, businessId));
   const used = await count(`${today.slice(0, 8)}01`, eq(aiUsage.outcome, SAVED));
   const useless = await count(today, notInArray(aiUsage.outcome, [SAVED, NOTE, NOTE_UNCLEAR, AI_UNAVAILABLE]));
-  const reached = used >= quota ? "quota" : useless >= USELESS_PER_DAY ? "useless" : null;
+  const reached = used + reading >= quota ? "quota" : useless + reading >= USELESS_PER_DAY ? "useless" : null;
   return { quota, used, reached };
 }

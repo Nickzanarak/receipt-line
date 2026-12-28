@@ -1,5 +1,5 @@
-import { and, desc, eq, inArray, isNull, like, lte, notExists, notInArray, sql } from "drizzle-orm";
-import { businesses, files, memberships, transactions } from "@/db/schema";
+import { and, desc, eq, inArray, isNull, like, lte, notExists, notInArray, or, sql } from "drizzle-orm";
+import { businesses, files, memberships, transactions, users } from "@/db/schema";
 import { type Db, rowsOf, type Tx, withScope } from "@/db/scope";
 import { isExpired, KEEP_DAYS } from "@/entries/entry";
 import { type ListedEntry, listedRows } from "@/entries/list-entries";
@@ -10,7 +10,6 @@ import { todayInBangkok } from "@/lib/thai-date";
 import type { BillFiles } from "@/storage/bill-files";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const MOST_SHOWN = 500;
 /** Entries or files in one step. The storage takes up to 1,000 at once. */
 const STEP = 200;
 /** Leaves the last business time to finish before the server stops us. */
@@ -18,18 +17,19 @@ const START_NOTHING_AFTER_MS = 90_000;
 
 export type TrashedEntry = ListedEntry & { deletedAt: Date; daysLeft: number };
 
-/** What can still be taken out of the trash, the last one first. */
-export async function trashOf(tx: Tx, businessId: string): Promise<TrashedEntry[]> {
+/** What can still be taken out of the trash, the last one first, and whether that is all of it. */
+export async function trashOf(tx: Tx, businessId: string, most: number): Promise<{ entries: TrashedEntry[]; isAll: boolean }> {
   const found = await listedRows(
     tx,
     and(eq(transactions.businessId, businessId), sql`${transactions.deletedAt} is not null`, sql`not ${isExpired}`),
     [desc(transactions.deletedAt), desc(transactions.id)],
-    MOST_SHOWN,
+    most + 1,
   );
-  return found.map(({ entry, deletedAt }) => {
+  const entries = found.slice(0, most).map(({ entry, deletedAt }) => {
     const left = deletedAt!.getTime() + KEEP_DAYS * DAY_MS - Date.now();
     return { ...entry, deletedAt: deletedAt!, daysLeft: Math.min(KEEP_DAYS, Math.max(1, Math.ceil(left / DAY_MS))) };
   });
+  return { entries, isAll: found.length <= most };
 }
 
 interface Deps {
@@ -55,7 +55,7 @@ export async function housekeeping(deps: Deps) {
         continue;
       }
       await emptyTrash(deps, id, (count) => (counts.purged += count));
-      await finishUploads(deps, id, () => counts.adopted++);
+      await finishUploads(deps, id, counts);
     } catch (error) {
       counts.problems++;
       logError("housekeeping failed for a business", error);
@@ -102,11 +102,12 @@ async function emptyTrash(deps: Deps, businessId: string, onPurged: (count: numb
 }
 
 /** The page was closed after the file was sent. Its owner believes that we have the bill. */
-async function finishUploads(deps: Deps, businessId: string, onAdopted: () => void) {
+async function finishUploads(deps: Deps, businessId: string, counts: { adopted: number; problems: number }) {
   const { owner, uploads } = await asJob(deps, businessId, async (tx) => {
     const [owner] = await tx
-      .select({ userId: memberships.userId, businessId: memberships.businessId })
+      .select({ userId: memberships.userId, businessId: memberships.businessId, status: users.status })
       .from(memberships)
+      .innerJoin(users, eq(users.id, memberships.userId))
       .where(and(eq(memberships.businessId, businessId), eq(memberships.role, "owner")));
     const entries = tx
       .select({ id: transactions.id })
@@ -124,20 +125,29 @@ async function finishUploads(deps: Deps, businessId: string, onAdopted: () => vo
           like(files.storagePath, `${businessId}/web/%`),
           lte(files.createdAt, sql`now() - interval '3 hours'`),
           notExists(entries),
+          // Somebody tries again at this very moment.
+          or(isNull(files.claimedUntil), lte(files.claimedUntil, sql`now()`)),
         ),
       )
       .limit(STEP);
     return { owner, uploads };
   });
+  // Nothing can be added for them now. It waits until they may.
+  if (owner?.status !== "active") return;
   for (const { createdAt, ...kept } of uploads) {
-    if (await storedFile(deps.files, kept)) {
-      const messageId = kept.path.split("/").at(-1)!.split(".")[0];
-      const source = { channel: "web", messageId, fileId: kept.id, sha256: kept.sha256 } as const;
-      await asJob(deps, businessId, (tx) => saveBill(tx, owner, source, unreadBill(todayInBangkok(createdAt))));
-      onAdopted();
-    } else {
-      await deps.files.remove([kept.path]);
-      await asJob(deps, businessId, (tx) => tx.delete(files).where(eq(files.id, kept.id)));
+    try {
+      if (await storedFile(deps.files, kept)) {
+        const messageId = kept.path.split("/").at(-1)!.split(".")[0];
+        const source = { channel: "web", messageId, fileId: kept.id, sha256: kept.sha256 } as const;
+        await asJob(deps, businessId, (tx) => saveBill(tx, owner, source, unreadBill(todayInBangkok(createdAt))));
+        counts.adopted++;
+      } else {
+        await deps.files.remove([kept.path]);
+        await asJob(deps, businessId, (tx) => tx.delete(files).where(eq(files.id, kept.id)));
+      }
+    } catch (error) {
+      counts.problems++;
+      logError("an upload could not be finished", error);
     }
   }
 }
@@ -146,9 +156,11 @@ async function finishUploads(deps: Deps, businessId: string, onAdopted: () => vo
 async function deleteClosed(deps: Deps, businessId: string): Promise<boolean> {
   const { isDue, paths } = await asJob(deps, businessId, async (tx) => ({
     isDue: (await tx.$count(businesses, and(eq(businesses.id, businessId), lte(businesses.deleteAfter, sql`now()`)))) > 0,
-    paths: (await tx.select({ path: files.storagePath }).from(files)).map(({ path }) => path),
+    paths: (await tx.select({ path: files.storagePath }).from(files).where(eq(files.businessId, businessId))).map(({ path }) => path),
   }));
   if (!isDue) return false;
+  // Also what no row knows of, such as an upload that was begun a second time as another kind of file.
+  paths.push(...(await deps.files.list(businessId)).filter((path) => !paths.includes(path)));
   for (let i = 0; i < paths.length; i += STEP) await deps.files.remove(paths.slice(i, i + STEP));
   await asJob(deps, businessId, (tx) => tx.execute(sql`select private.delete_business(${businessId}::uuid)`));
   return true;

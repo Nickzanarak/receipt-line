@@ -1,10 +1,12 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { valuesOf } from "@/app/(auth)/form-state";
 import { type DownloadState, prepareDownload } from "@/app/app/entries/download/actions";
 import { DateField } from "@/components/date-field";
 import { DownloadReady, startDownload } from "@/components/download-ready";
 import { Problem } from "@/components/form";
+import { reach } from "@/components/reach";
 import { useShowProblem } from "@/components/use-show-problem";
 
 const START: DownloadState = { tries: 0, fields: {} };
@@ -19,7 +21,8 @@ export function DownloadForm({
   thisYear: number;
 }) {
   const [state, submit, pending] = useActionState(async (last: DownloadState, data: FormData) => {
-    const next = await prepareDownload(last, data);
+    const typed: DownloadState = { tries: last.tries + 1, values: valuesOf(data), fields: {} };
+    const next: DownloadState = await reach(prepareDownload(last, data), typed);
     if (next.ready) startDownload(next.ready.address);
     return next;
   }, START);

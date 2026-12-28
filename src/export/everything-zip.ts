@@ -10,8 +10,8 @@ import { logError } from "@/lib/log";
 import { todayInBangkok } from "@/lib/thai-date";
 import type { BillFiles } from "@/storage/bill-files";
 
-/** Vercel ends a download after five minutes, so this much has to fit in, also on a phone. */
-export const PART_BYTES = 300 * 1024 * 1024;
+/** Vercel ends a download after five minutes. This much fits in at 3 megabits a second. */
+export const PART_BYTES = 100 * 1024 * 1024;
 /** How many files we fetch from the storage at the same time. */
 const AT_ONCE = 6;
 const TRASH = "ถังขยะ/";
@@ -86,11 +86,14 @@ async function planOf(tx: Tx, businessId: string) {
   return { entries, bills: [...bills.values()], billOf: ({ file }: FullEntry) => (file && bills.get(file.id)?.name) ?? null };
 }
 
-/** Always at least one part, for the entries. */
+/**
+ * Always at least one part, for the entries. The oldest file is the first, so that
+ * what is deleted or added between two downloads moves no bill to another part.
+ */
 function split(bills: Bill[]): Bill[][] {
   const parts: Bill[][] = [[]];
   let size = 0;
-  for (const bill of bills) {
+  for (const bill of bills.toSorted((a, b) => a.keptAt.getTime() - b.keptAt.getTime() || (a.path < b.path ? -1 : 1))) {
     if (size > 0 && size + bill.bytes > PART_BYTES) {
       parts.push([]);
       size = 0;

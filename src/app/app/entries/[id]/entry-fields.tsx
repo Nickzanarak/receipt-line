@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { Values } from "@/app/app/entries/[id]/entry-values";
 import { DateField } from "@/components/date-field";
 import { BOX, FieldBox, Problem, TextField } from "@/components/form";
@@ -24,6 +24,9 @@ export interface EntryFieldsProps {
 /** All fields of an entry. Give it a new key to fill it with other values. */
 export function EntryFields({ values, problems, checks, categories, thisYear, withTax }: EntryFieldsProps) {
   const [direction, setDirection] = useState(values.direction);
+  const categoryId = useId();
+  /** The choice on each side, for whoever looks at the other side and comes back. */
+  const [chosen, setChosen] = useState<Record<string, string>>({ [values.direction]: values.category });
   const isIncome = direction === "income";
   const names = categories.filter((category) => category.direction === direction).map(({ name }) => name);
   const field = (name: string) => ({
@@ -65,15 +68,17 @@ export function EntryFields({ values, problems, checks, categories, thisYear, wi
       />
       <TextField label={isIncome ? "ได้เงินจาก" : "ร้านหรือผู้ขาย"} {...field("vendorName")} />
       <div>
-        <label htmlFor="category" className="font-medium">
+        <label htmlFor={categoryId} className="font-medium">
           หมวด
         </label>
-        {/* Income and expenses have their own categories, so the choice starts again. */}
+        {/* Income and expenses have their own categories. */}
         <select
           key={direction}
-          id="category"
+          id={categoryId}
           name="category"
-          defaultValue={names.includes(values.category) ? values.category : names.at(-1)}
+          defaultValue={names.includes(chosen[direction]) ? chosen[direction] : names.at(-1)}
+          onChange={({ target }) => setChosen({ ...chosen, [direction]: target.value })}
+          aria-describedby={`${categoryId}-problem`}
           aria-invalid={problems.category ? true : undefined}
           className={BOX}
         >
@@ -81,7 +86,7 @@ export function EntryFields({ values, problems, checks, categories, thisYear, wi
             <option key={name}>{name}</option>
           ))}
         </select>
-        <Problem>{problems.category}</Problem>
+        <Problem id={`${categoryId}-problem`}>{problems.category}</Problem>
       </div>
       <TextField label="รายละเอียด" {...field("description")} />
       <div>

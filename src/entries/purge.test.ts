@@ -45,7 +45,9 @@ describe("the trash", () => {
     const over = await addTransaction(db, shop, { deletedAt: ago(DAYS_30 + 0.01) });
     await addTransaction(db, shop);
     const asShop = <T>(run: Parameters<typeof withScope<T>>[2]) => withScope(db, { userId: shop.userId }, run);
-    const trash = await asShop((tx) => trashOf(tx, shop.businessId));
+    const { entries: trash, isAll } = await asShop((tx) => trashOf(tx, shop.businessId, 2));
+    expect(isAll).toBe(true);
+    expect(await asShop((tx) => trashOf(tx, shop.businessId, 1))).toMatchObject({ entries: [{ id: fresh.id }], isAll: false });
     expect(trash.map(({ id, daysLeft }) => [id, daysLeft])).toEqual([[fresh.id, 30], [old.id, 1]]);
     // The timer has not come yet, and still it is gone.
     expect(await asShop((tx) => restoreEntry(tx, shop, over.id))).toEqual({ ok: false, why: "not_found" });
@@ -120,6 +122,33 @@ describe("an upload that nobody finished", () => {
   });
 });
 
+describe("uploads that cannot be finished", () => {
+  const upload = (name: string) => addFile(`web/${name}.png`, { createdAt: ago(4) });
+
+  test("do not keep the others waiting", async () => {
+    const [, bad] = [await upload(crypto.randomUUID()), await upload(crypto.randomUUID()), await upload(crypto.randomUUID())];
+    const get = files.get;
+    const broken = vi.spyOn(files, "get").mockImplementation(async (path) => {
+      if (path === bad.storagePath) throw new Error("down");
+      return get(path);
+    });
+    expect(await run()).toEqual({ ...NOTHING, adopted: 2, problems: 1 });
+    broken.mockRestore();
+  });
+
+  test("wait while their owner is suspended, or while somebody reads them", async () => {
+    const file = await upload(crypto.randomUUID());
+    const status = (value: "active" | "suspended") => db.update(schema.users).set({ status: value }).where(eq(schema.users.id, shop.userId));
+    await status("suspended");
+    expect(await run()).toEqual(NOTHING);
+    await status("active");
+    await db.update(schema.files).set({ claimedUntil: ago(-0.01) }).where(eq(schema.files.id, file.id));
+    expect(await run()).toEqual(NOTHING);
+    await db.update(schema.files).set({ claimedUntil: ago(1) });
+    expect(await run()).toEqual({ ...NOTHING, adopted: 1 });
+  });
+});
+
 describe("a closed account", () => {
   const close = (hours: number | null, id = shop.businessId) =>
     db.update(schema.businesses).set({ deleteAfter: hours === null ? null : ago(hours) }).where(eq(schema.businesses.id, id));
@@ -127,15 +156,18 @@ describe("a closed account", () => {
   test("is deleted with its files once its time has come", async () => {
     const gone = await addFullBusiness(db, "gone");
     files.stored.set(`${gone.businessId}/1.jpg`, photo);
+    // Of an upload that was begun a second time as another kind of file.
+    files.stored.set(`${gone.businessId}/web/no-row-knows.jpg`, photo);
     // Came before we knew whose it was.
     await db.insert(schema.inboundEvents).values({ channel: "line", externalId: "early", senderId: "gone-user" });
     await db.update(schema.invites).set({ name: "สมชาย", contact: "081", userId: gone.userId }).where(eq(schema.invites.code, "gone-code"));
+    files.stored.set(`${shop.businessId}/web/stays.jpg`, photo);
     await close(-1, gone.businessId);
     expect(await run()).toEqual(NOTHING);
     await close(1, gone.businessId);
     expect(await run()).toEqual({ ...NOTHING, closed: 1 });
 
-    expect(files.stored.size).toBe(0);
+    expect([...files.stored.keys()]).toEqual([`${shop.businessId}/web/stays.jpg`]);
     expect(await db.select().from(schema.businesses)).toMatchObject([{ id: shop.businessId }]);
     expect(await db.$count(schema.users, eq(schema.users.id, gone.userId))).toBe(0);
     expect(await db.$count(schema.inboundEvents)).toBe(0);

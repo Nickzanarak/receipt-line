@@ -1,12 +1,13 @@
 "use server";
 
-import { redirect } from "next/navigation";
+import { randomUUID } from "node:crypto";
+import { refresh } from "next/cache";
 import { z } from "zod";
 import { TRY_AGAIN, valuesOf } from "@/app/(auth)/form-state";
 import { readNewEntry, type Values } from "@/app/app/entries/[id]/entry-values";
 import { whyNot } from "@/app/app/may-not-add";
 import { mayAdd } from "@/auth/actor";
-import { requireActor } from "@/auth/current";
+import { currentActor, requireActor } from "@/auth/current";
 import { getDb } from "@/db/client";
 import { withScope } from "@/db/scope";
 import { restoreEntry } from "@/entries/change-entry";
@@ -14,7 +15,6 @@ import type { EntryView } from "@/entries/entry";
 import { saveTyped } from "@/entries/save-typed";
 import { logError } from "@/lib/log";
 
-const HERE = "/app/entries/new";
 const Id = z.uuid();
 
 export interface TypedFormState {
@@ -24,13 +24,21 @@ export interface TypedFormState {
   values?: Values;
   fields: Record<string, string>;
   problem?: string;
+  /** The login has ended. */
+  login?: true;
+  /** Goes with the form, so that two taps give one entry. Another one as soon as that is saved. */
+  formId: string;
+  /** Where to go after it was saved. */
+  goTo?: string;
 }
 
-/** `formId` is made with the page, so two taps give one entry. */
-export async function addTyped(formId: string, last: TypedFormState, data: FormData): Promise<TypedFormState> {
-  const actor = await requireActor(HERE);
-  const values = valuesOf(data);
-  const again = { tries: last.tries + 1, values, fields: {} };
+/** Not with `redirect`: the page stays alive when it is left, and has to know that the next entry is a new one. */
+export async function addTyped(last: TypedFormState, data: FormData): Promise<TypedFormState> {
+  const { formId = "", ...values } = valuesOf(data);
+  const tries = last.tries + 1;
+  const again = { tries, values, fields: {}, formId };
+  const actor = await currentActor();
+  if (!actor) return { ...again, login: true };
   const refused = whyNot(actor);
   if (refused) return { ...again, problem: refused };
   if (!Id.safeParse(formId).success) return { ...again, problem: "กรุณาเปิดหน้านี้ใหม่" };
@@ -44,14 +52,20 @@ export async function addTyped(formId: string, last: TypedFormState, data: FormD
     logError("adding a typed entry failed", error);
     return { ...again, problem: TRY_AGAIN };
   }
-  // Whoever typed something that does not add up should see it now.
-  if (entry.doubts.length > 0) redirect(`/app/entries/${entry.id}`);
-  redirect(`/app/entries?month=${entry.docDate.slice(0, 7)}&added=${entry.id}`);
+  refresh();
+  return {
+    tries,
+    fields: {},
+    formId: randomUUID(),
+    goTo:
+      // Whoever typed something that does not add up should see it now.
+      entry.doubts.length > 0 ? `/app/entries/${entry.id}` : `/app/entries?month=${entry.docDate.slice(0, 7)}&added=${entry.id}`,
+  };
 }
 
 /** Takes the second entry of a bill out of the trash, because it is not the same bill. */
 export async function keepBoth(id: string): Promise<boolean> {
-  const actor = await requireActor(HERE);
+  const actor = await requireActor("/app/entries/new");
   if (!mayAdd(actor) || !Id.safeParse(id).success) return false;
   const restored = await withScope(getDb(), { userId: actor.userId }, (tx) => restoreEntry(tx, actor, id));
   return restored.ok;

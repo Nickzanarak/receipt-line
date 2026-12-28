@@ -3,11 +3,15 @@
 import { useActionState } from "react";
 import { close, type CloseState, keep } from "@/app/app/settings/close/actions";
 import { Problem, TextField } from "@/components/form";
+import { reach } from "@/components/reach";
 
 const START: CloseState = {};
 
 export function CloseForm({ businessName }: { businessName: string }) {
-  const [{ name, problem }, submit, pending] = useActionState(close, START);
+  const [{ name, problem }, submit, pending] = useActionState(
+    (last: CloseState, data: FormData) => reach<CloseState>(close(last, data), { name: String(data.get("name") ?? "") }),
+    START,
+  );
   return (
     <form action={submit} noValidate>
       <TextField
@@ -31,7 +35,7 @@ export function CloseForm({ businessName }: { businessName: string }) {
 
 /** Takes the closing back. */
 export function KeepButton() {
-  const [{ problem }, submit, pending] = useActionState(keep, START);
+  const [{ problem }, submit, pending] = useActionState(() => reach<CloseState>(keep(), START), START);
   return (
     <form action={submit}>
       <button type="submit" disabled={pending} className="min-h-11 font-semibold underline disabled:opacity-60">

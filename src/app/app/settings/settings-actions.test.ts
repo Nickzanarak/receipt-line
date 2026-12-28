@@ -42,6 +42,17 @@ test("the settings come back as saved, or as typed with what is wrong", async ()
   });
 });
 
+test("two open pages do not undo each other", async () => {
+  const opened = { name: "มาลี", businessName: "ร้านมาลี ใหม่", businessType: "", vat: "no", taxId: "" };
+  await save(START, dataOf(opened));
+  const before = JSON.stringify(opened);
+  await save(START, dataOf({ ...opened, vat: "yes", taxId: "0105561234560", before }));
+  expect(await save(START, dataOf({ ...opened, name: "มาลี ใจดี", before }))).toMatchObject({
+    values: { name: "มาลี ใจดี", vat: "yes", taxId: "0105561234560" },
+    done: true,
+  });
+});
+
 test("closing asks for the name of the business, and can be taken back until its time comes", async () => {
   expect(await close({}, dataOf({ name: "ร้านอื่น" }))).toMatchObject({ name: "ร้านอื่น", problem: expect.any(String) });
   expect(await close({}, new FormData())).toMatchObject({ problem: expect.any(String) });
@@ -57,7 +68,7 @@ test("closing asks for the name of the business, and can be taken back until its
 
 test("a stranger does nothing", async () => {
   cookie = undefined;
-  await expect(save(START, new FormData())).rejects.toThrow("goes to /login?next=%2Fapp%2Fsettings%2Fbusiness");
+  expect(await save(START, dataOf({ name: "มาลา" }))).toEqual({ values: { name: "มาลา" }, fields: {}, login: true });
   for (const run of [() => close({}, dataOf({ name: "ร้านมาลี ใหม่" })), keep]) await expect(run()).rejects.toThrow("goes to /login");
   expect(await deleteAfter()).toBeNull();
 });

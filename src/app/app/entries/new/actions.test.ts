@@ -11,6 +11,7 @@ vi.mock("@/db/client", () => ({ getDb: () => db }));
 vi.mock("next/headers", () => ({
   cookies: async () => ({ get: () => (cookie === undefined ? undefined : { value: cookie }) }),
 }));
+vi.mock("next/cache", () => ({ refresh: () => {} }));
 vi.mock("next/navigation", () => ({
   redirect: (to: string) => {
     throw new Error(`goes to ${to}`);
@@ -23,52 +24,66 @@ beforeEach(async () => {
   cookie = (await sessionCookie({ userId: shop.userId })).value;
   await db.delete(schema.transactions);
 });
-const START = { tries: 0, fields: {} };
-const form = (change: Record<string, string> = {}) => {
+const START = { tries: 0, fields: {}, formId: "" };
+const newId = () => crypto.randomUUID();
+const form = (formId: string, change: Record<string, string> = {}) => {
   const data = new FormData();
-  const typed = { ...blankValues("2026-12-27"), total: "65", description: "กาแฟ", ...change };
+  const typed = { ...blankValues("2026-12-27"), total: "65", description: "กาแฟ", ...change, formId };
   for (const [name, value] of Object.entries(typed)) data.set(name, value);
   return data;
 };
-const entries = () => db.select().from(schema.transactions);
+const add = (change?: Record<string, string>, id = newId()) => addTyped(START, form(id, change));
+const entries = () => db.select().from(schema.transactions).orderBy(schema.transactions.createdAt);
 
 test("a typed entry is saved once, and the list says so", async () => {
-  const id = crypto.randomUUID();
-  await expect(addTyped(id, START, form())).rejects.toThrow(/goes to \/app\/entries\?month=2026-12&added=/);
-  await expect(addTyped(id, START, form())).rejects.toThrow("goes to /app/entries");
+  const id = newId();
+  const first = await add({}, id);
+  expect(first).toEqual({ tries: 1, fields: {}, formId: expect.any(String), goTo: expect.stringMatching(/^\/app\/entries\?month=2026-12&added=/) });
+  expect(await add({}, id)).toMatchObject({ goTo: first.goTo });
   expect(await entries()).toMatchObject([
     { total: 6500, direction: "expense", docDate: "2026-12-27", description: "กาแฟ", paid: true, sourceChannel: "web", status: "saved" },
   ]);
 });
 
+test("the form is ready for another entry once one is saved, and not before", async () => {
+  const id = newId();
+  expect(await add({ total: "" }, id)).toMatchObject({ formId: id });
+  const { formId } = await add({}, id);
+  await add({ total: "120", description: "น้ำแข็ง" }, formId);
+  expect(await entries()).toMatchObject([{ total: 6500 }, { total: 12000, description: "น้ำแข็ง" }]);
+});
+
+test("what was corrected after an answer got lost is what counts", async () => {
+  const id = newId();
+  await add({}, id);
+  await add({ total: "70", vendorName: "ร้านลุง" }, id);
+  expect(await entries()).toMatchObject([{ total: 7000, vendorName: "ร้านลุง", description: "กาแฟ" }]);
+});
+
 test("amounts that do not add up open the entry", async () => {
-  await expect(addTyped(crypto.randomUUID(), START, form({ subtotal: "50", vat: "3" }))).rejects.toThrow(
-    /goes to \/app\/entries\/[0-9a-f-]{36}$/,
-  );
+  expect(await add({ subtotal: "50", vat: "3" })).toMatchObject({ goTo: expect.stringMatching(/^\/app\/entries\/[0-9a-f-]{36}$/) });
 });
 
 test("what is missing is named, and nothing is saved", async () => {
-  expect(await addTyped(crypto.randomUUID(), START, form({ total: "", description: " " }))).toMatchObject({
+  expect(await add({ total: "", description: " " })).toMatchObject({
     tries: 1,
     values: { total: "" },
     fields: { total: "ใส่ยอดเงิน", description: expect.any(String) },
   });
   // Not from our page.
-  expect(await addTyped(crypto.randomUUID(), START, new FormData())).toMatchObject({
-    fields: { total: expect.any(String), direction: expect.any(String), docDate: expect.any(String) },
-  });
-  expect(await addTyped("x", START, form())).toMatchObject({ problem: expect.any(String) });
+  expect(await addTyped(START, new FormData())).toMatchObject({ problem: expect.any(String) });
+  expect(await addTyped(START, form("x"))).toMatchObject({ problem: expect.any(String) });
   expect(await entries()).toEqual([]);
 });
 
-test("a suspended or closed account adds nothing, a stranger is sent to the login", async () => {
+test("a suspended or closed account adds nothing, and a login that ended loses nothing", async () => {
   await db.update(schema.users).set({ status: "suspended" }).where(eq(schema.users.id, shop.userId));
-  expect(await addTyped(crypto.randomUUID(), START, form())).toMatchObject({ problem: expect.stringContaining("ระงับ") });
+  expect(await add()).toMatchObject({ problem: expect.stringContaining("ระงับ") });
   await db.update(schema.users).set({ status: "active" }).where(eq(schema.users.id, shop.userId));
   await db.update(schema.businesses).set({ deleteAfter: new Date("2099-01-04T17:00:00Z") }).where(eq(schema.businesses.id, shop.businessId));
-  expect(await addTyped(crypto.randomUUID(), START, form())).toMatchObject({ problem: expect.stringContaining("5 ม.ค. 2642") });
+  expect(await add()).toMatchObject({ problem: expect.stringContaining("5 ม.ค. 2642") });
   await db.update(schema.businesses).set({ deleteAfter: null });
   cookie = undefined;
-  await expect(addTyped(crypto.randomUUID(), START, form())).rejects.toThrow("goes to /login?next=%2Fapp%2Fentries%2Fnew");
+  expect(await add()).toMatchObject({ login: true, values: { total: "65" } });
   expect(await entries()).toEqual([]);
 });

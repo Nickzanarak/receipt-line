@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from "react";
+import { type ComponentProps, type ReactNode, useId } from "react";
 
 // The margin keeps the label in view when the page jumps to a field.
 export const BOX =
@@ -15,12 +15,14 @@ export function Problem({ id, children }: { id?: string; children?: ReactNode })
 }
 
 /** A field, marked when a person should compare it with the bill. */
-export function FieldBox({ check, children }: { check?: string; children: ReactNode }) {
+export function FieldBox({ check, checkId, children }: { check?: string; checkId?: string; children: ReactNode }) {
   if (!check) return <div className="min-w-0">{children}</div>;
   return (
     <div className="-mx-2 min-w-0 rounded-control bg-check-paper px-2 py-2">
       {children}
-      <p className="mt-1 text-sm font-semibold text-check">{check}</p>
+      <p id={checkId} className="mt-1 text-sm font-semibold text-check">
+        {check}
+      </p>
     </div>
   );
 }
@@ -40,25 +42,27 @@ export function TextField({
   problem?: string;
   name: string;
 } & ComponentProps<"input">) {
+  // Not the name: the page before this one stays in the document, hidden, and can have the same field.
+  const id = useId();
   return (
-    <FieldBox check={check}>
-      <label htmlFor={name} className="font-medium">
+    <FieldBox check={check} checkId={`${id}-check`}>
+      <label htmlFor={id} className="font-medium">
         {label}
       </label>
       {hint && (
-        <p id={`${name}-hint`} className="text-sm text-quiet">
+        <p id={`${id}-hint`} className="text-sm text-quiet">
           {hint}
         </p>
       )}
       <input
-        id={name}
+        id={id}
         name={name}
         className={BOX}
         aria-invalid={problem ? true : undefined}
-        aria-describedby={`${name}-hint ${name}-problem`}
+        aria-describedby={`${id}-hint ${id}-check ${id}-problem`}
         {...input}
       />
-      <Problem id={`${name}-problem`}>{problem}</Problem>
+      <Problem id={`${id}-problem`}>{problem}</Problem>
     </FieldBox>
   );
 }
@@ -70,18 +74,20 @@ export function SelectField({
   options,
   ...select
 }: { label: string; problem?: string; name: string; options: string[] } & ComponentProps<"select">) {
+  const id = useId();
   return (
     <div>
-      <label htmlFor={name} className="font-medium">
+      <label htmlFor={id} className="font-medium">
         {label}
       </label>
       {/* A sent form is reset, and a select only keeps its choice when it is made anew. */}
       <select
         key={String(select.defaultValue)}
-        id={name}
+        id={id}
         name={name}
         className={BOX}
         aria-invalid={problem ? true : undefined}
+        aria-describedby={`${id}-problem`}
         {...select}
       >
         <option value="">ไม่ระบุ</option>
@@ -89,7 +95,7 @@ export function SelectField({
           <option key={option}>{option}</option>
         ))}
       </select>
-      <Problem>{problem}</Problem>
+      <Problem id={`${id}-problem`}>{problem}</Problem>
     </div>
   );
 }

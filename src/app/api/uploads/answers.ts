@@ -26,6 +26,8 @@ export interface UploadProblem {
   problem: string;
   /** Whether sending the same file again can help. */
   again: boolean;
+  /** Only after logging in anew. */
+  login?: true;
 }
 
 export const CUT_OFF = "ไฟล์มาไม่ครบ กรุณาส่งอีกครั้ง";
@@ -56,14 +58,14 @@ export const uploaded = (entry: EntryView): UploadedEntry => ({
   check: entry.doubts.length > 0 ? doubtText(entry.doubts[0], entry) : null,
 });
 
-export const problem = (text: string, { again = false, status = 200 } = {}) =>
-  Response.json({ problem: text, again } satisfies UploadProblem, { status });
+export const problem = (text: string, { status = 200, again = false, login }: Partial<UploadProblem> & { status?: number } = {}) =>
+  Response.json({ problem: text, again, login } satisfies UploadProblem, { status });
 
 /** Whoever may add bills, or the answer for everybody else. */
 export async function whoAdds(request: NextRequest): Promise<Actor | Response> {
   if (!isFromOurSite(request)) return problem("กรุณาเปิดหน้านี้ใหม่", { status: 403 });
   const actor = await currentActor();
-  if (!actor) return problem("กรุณาเข้าสู่ระบบใหม่", { again: true, status: 401 });
+  if (!actor) return problem("ออกจากระบบไปแล้ว จึงยังไม่ได้ส่ง", { again: true, login: true, status: 401 });
   const refused = whyNot(actor);
   return refused ? problem(refused, { status: 403 }) : actor;
 }

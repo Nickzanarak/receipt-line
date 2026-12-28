@@ -4,9 +4,10 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { TRY_AGAIN, valuesOf } from "@/app/(auth)/form-state";
+import { readBefore } from "@/app/(auth)/read-before";
 import { formValues, mergeForm, readEntryForm, type Values } from "@/app/app/entries/[id]/entry-values";
 import { filterLink, readBack } from "@/app/app/entries/filters";
-import { requireActor } from "@/auth/current";
+import { currentActor, requireActor } from "@/auth/current";
 import { getDb } from "@/db/client";
 import { type Tx, withScope } from "@/db/scope";
 import { restoreEntry, trashEntry } from "@/entries/change-entry";
@@ -26,20 +27,22 @@ export interface EntryFormState {
   seen?: number;
   fields: Record<string, string>;
   problem?: string;
+  /** The login has ended. */
+  login?: true;
   done?: "saved" | "confirmed";
 }
 
 const Id = z.uuid();
-const Before = z.string().transform((text) => JSON.parse(text)).pipe(z.record(z.string(), z.string()));
 
 export async function saveEntry(id: string, last: EntryFormState, data: FormData): Promise<EntryFormState> {
-  const actor = await requireActor(`/app/entries/${id}`);
   const { before: beforeText, seen: seenText, intent, ...values } = valuesOf(data);
   const tries = last.tries + 1;
-  const before = readSafely(beforeText);
+  const before = readBefore(beforeText);
   const seen = Number(seenText) || 0;
   const again = { tries, values, before, seen, fields: {} };
 
+  const actor = await currentActor();
+  if (!actor) return { ...again, login: true };
   const read = readEntryForm(values, before);
   if (!read.ok) return { ...again, fields: read.fields };
   const confirm = intent === "confirm";
@@ -55,7 +58,11 @@ export async function saveEntry(id: string, last: EntryFormState, data: FormData
       const isConfirmed = confirm && result.entry.doubts.length === 0;
       return { tries, fields: {}, done: isConfirmed ? "confirmed" : "saved" };
     }
-    if (result.why === "no_such_category") return { ...again, fields: { category: "เลือกหมวดอีกครั้ง" } };
+    if (result.why === "no_such_category") {
+      // The page then has the categories as they are now.
+      refresh();
+      return { ...again, fields: { category: "หมวดนี้ถูกแก้หรือลบไปแล้ว กรุณาเลือกใหม่" } };
+    }
     if (result.why === "not_found" || !now) return { ...again, problem: "ไม่พบรายการนี้แล้ว" };
     refresh();
     const nowValues = formValues(now);
@@ -97,11 +104,3 @@ async function restore(id: string) {
 
 const listAt = (back: string) => filterLink(readBack(back, todayInBangkok()), {});
 const asPerson = <T>({ userId }: Who, run: (tx: Tx) => Promise<T>) => withScope(getDb(), { userId }, run);
-
-function readSafely(text: string | undefined): Values {
-  try {
-    return Before.parse(text);
-  } catch {
-    return {};
-  }
-}

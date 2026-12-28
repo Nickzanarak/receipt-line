@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { BOX, FieldBox, Problem } from "@/components/form";
 import { formatThaiMonthInFull } from "@/lib/thai-date";
 
@@ -29,6 +30,7 @@ export function DateField({
   values: Record<string, string>;
   thisYear: number;
 }) {
+  const id = useId();
   const years = Array.from({ length: YEARS_BACK + 2 }, (_, i) => thisYear + 1 - i);
   const nameOf = (part: string) => (prefix ? prefix + part[0].toUpperCase() + part.slice(1) : part);
   const chosen = Number(values[nameOf("year")]);
@@ -39,6 +41,7 @@ export function DateField({
       defaultValue={values[nameOf(name)]}
       aria-label={title}
       aria-invalid={problem ? true : undefined}
+      aria-describedby={`${id}-check ${id}-problem`}
       className={BOX}
     >
       {options.map((option) => (
@@ -49,7 +52,7 @@ export function DateField({
     </select>
   );
   return (
-    <FieldBox check={check}>
+    <FieldBox check={check} checkId={`${id}-check`}>
       <fieldset>
         <legend className="font-medium">{label}</legend>
         <div className="grid grid-cols-[1fr_1.7fr_1.2fr] gap-2">
@@ -57,7 +60,7 @@ export function DateField({
           {select("month", "เดือน", MONTHS)}
           {select("year", "ปี พ.ศ.", years.map((year) => ({ value: year, name: year + 543 })))}
         </div>
-        <Problem>{problem}</Problem>
+        <Problem id={`${id}-problem`}>{problem}</Problem>
       </fieldset>
     </FieldBox>
   );

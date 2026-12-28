@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { NextRequest } from "next/server";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { sessionCookie } from "@/auth/session";
 import { checkBill } from "@/bill/check-bill";
 import type { ReadResult } from "@/bill/read-bill";
@@ -15,7 +15,7 @@ const db = await createTestDb();
 const files = memoryFiles();
 let cookie: string | undefined;
 let result: ReadResult;
-const readBill = vi.fn(async () => result);
+const readBill = vi.fn(async (): Promise<ReadResult> => result);
 vi.mock("@/db/client", () => ({ getDb: () => db }));
 vi.mock("@/storage/bill-files", () => ({ billFiles: () => files }));
 vi.mock("@/chat/run", () => ({ readerFrom: () => readBill }));
@@ -160,7 +160,7 @@ describe("who may not add", () => {
     expect(await end(id)).toMatchObject({ again: true });
     expect(files.stored.size).toBe(1);
     cookie = undefined;
-    expect((await start(newId(), photo)).status).toBe(401);
+    expect(await start(newId(), photo)).toMatchObject({ status: 401, again: true, login: true });
     expect((await end(id)).status).toBe(401);
     await comeAs(shop);
     expect((await start(newId(), photo, {}, "https://evil.example")).status).toBe(403);
@@ -175,4 +175,60 @@ test("while the AI is out of order the bill is kept without an amount and costs 
   await put((await start(id, photo)).uploadTo, photo);
   expect(await end(id)).toMatchObject({ entry: { amount: null, check: expect.any(String) } });
   expect(await db.$count(schema.aiUsage, eq(schema.aiUsage.outcome, "saved"))).toBe(0);
+});
+
+describe("requests at the same time", () => {
+  /** The AI answers only when it is told to. */
+  function slowReader() {
+    const answers: (() => void)[] = [];
+    readBill.mockImplementation(() => {
+      const mine = result;
+      return new Promise((resolve) => answers.push(() => resolve(mine)));
+    });
+    return { answers, begun: (count: number) => vi.waitFor(() => expect(answers).toHaveLength(count)) };
+  }
+  const sent = async () => {
+    const id = newId();
+    const photo = await makePhoto();
+    await put((await start(id, photo)).uploadTo, photo);
+    return id;
+  };
+  afterEach(() => void readBill.mockImplementation(async () => result));
+
+  test("trying again while the bill is being read neither reads it twice nor loses it", async () => {
+    const id = await sent();
+    const { answers, begun } = slowReader();
+    const first = end(id);
+    await begun(1);
+    result = { ok: false, reason: "multiple_documents", usage, detail: null };
+    expect(await end(id)).toMatchObject({ problem: expect.stringContaining("กำลังอ่าน"), again: true });
+    answers[0]();
+    expect(await first).toMatchObject({ entry: { amount: "1,284.00" } });
+    expect(await end(id)).toMatchObject({ entry: { amount: "1,284.00" } });
+    expect(readBill).toHaveBeenCalledOnce();
+    expect(files.stored.size).toBe(1);
+    expect(await db.$count(schema.aiUsage)).toBe(1);
+  });
+
+  test("many at once do not get around the quota", async () => {
+    await db.update(schema.businesses).set({ monthlyQuota: 2 });
+    const ids = [await sent(), await sent(), await sent()];
+    const { answers, begun } = slowReader();
+    const two = ids.slice(0, 2).map((id) => end(id));
+    await begun(2);
+    // One of the two may still turn out to be no bill, so this one is not refused for good.
+    expect(await end(ids[2])).toMatchObject({ problem: expect.stringContaining("ใบอื่น"), again: true });
+    answers.forEach((answer) => answer());
+    await Promise.all(two);
+    expect(await end(ids[2])).toMatchObject({ problem: expect.stringContaining("ครบ 2 ใบ"), again: false });
+    await db.update(schema.businesses).set({ monthlyQuota: 100 });
+    expect(await db.$count(schema.transactions)).toBe(2);
+  });
+
+  test("a request that broke does not keep the next one waiting", async () => {
+    const id = await sent();
+    readBill.mockRejectedValueOnce(new Error("broke"));
+    await expect(end(id)).rejects.toThrow("broke");
+    expect(await end(id)).toMatchObject({ entry: { amount: "1,284.00" } });
+  });
 });

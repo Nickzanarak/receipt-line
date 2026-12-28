@@ -58,6 +58,9 @@ test("a wrong field keeps everything that was typed", async () => {
     values: { total: "ห้าสิบ", vendorName: "ร้านดาว" },
     fields: { total: expect.any(String) },
   });
+  expect(await saveEntry(id, START, await formOf(id, { total: "100,000,000", vat: "123456789" }))).toMatchObject({
+    fields: { total: expect.stringContaining("99,999,999.99"), vat: expect.stringContaining("99,999,999.99") },
+  });
   expect(await rowOf(id)).toMatchObject({ total: 6500, vendorName: null });
 });
 
@@ -118,7 +121,8 @@ test("nobody reaches the entry of somebody else", async () => {
   await expect(trashFromForm(id, "")).rejects.toThrow("goes to /app/entries");
   expect(await rowOf(id)).toMatchObject({ total: 6500, deletedAt: null });
   cookie = undefined;
-  await expect(saveEntry(id, START, form)).rejects.toThrow("goes to /login");
+  // Nothing that was typed is lost when the login has ended.
+  expect(await saveEntry(id, START, form)).toMatchObject({ login: true, values: { total: "1", description: "x" }, before: {}, fields: {} });
   await expect(trashFromForm(id, "")).rejects.toThrow("goes to /login");
   await expect(restoreHere(id)).rejects.toThrow("goes to /login");
 });

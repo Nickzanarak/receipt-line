@@ -29,6 +29,12 @@
 }
 
 @layer base {
+  /* The bar at the bottom of a phone would cover a field that is reached with the keyboard. */
+  @media (width < 64rem) {
+    html {
+      scroll-padding-bottom: 6rem;
+    }
+  }
   body {
     @apply bg-paper font-body text-ink;
   }

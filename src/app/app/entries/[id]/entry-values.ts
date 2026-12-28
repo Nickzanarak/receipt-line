@@ -4,6 +4,7 @@ import type { FullEntry } from "@/entries/entry";
 import type { Typed } from "@/entries/save-typed";
 import { formatBaht, parseTypedBaht, type Satang } from "@/lib/money";
 import { isValidThaiTaxId, normalizeTaxId } from "@/lib/tax-id";
+import { toArabicDigits } from "@/lib/thai-digits";
 import { calendarDate, type IsoDate } from "@/lib/thai-date";
 
 /** What stands in each field of the form, by its name. */
@@ -73,14 +74,18 @@ const oneOf =
     Object.hasOwn(choices, typed) ? ok(choices[typed]) : wrong("กรุณาเลือก");
 
 const AMOUNT_PROBLEM = "ใส่เป็นตัวเลข เช่น 1,250.50";
+const TOO_LARGE = "ใส่ได้ไม่เกิน 99,999,999.99";
+/** Why this is no amount that we take. */
+const amountProblem = (typed: string) =>
+  /^[1-9]\d{8,}(\.\d*)?$/.test(toArabicDigits(typed).replace(/[,\s]/g, "")) ? TOO_LARGE : AMOUNT_PROBLEM;
 const amount = ([typed]: string[]): Read => {
   if (!typed.trim()) return ok(null);
   const value = parseTypedBaht(typed);
-  return value === null || value < 0 ? wrong(AMOUNT_PROBLEM) : ok(value);
+  return value === null || value < 0 ? wrong(amountProblem(typed)) : ok(value);
 };
 const total = ([typed]: string[]): Read => {
   const value = parseTypedBaht(typed);
-  if (value === null) return wrong(typed.trim() ? AMOUNT_PROBLEM : "ใส่ยอดเงิน");
+  if (value === null) return wrong(typed.trim() ? amountProblem(typed) : "ใส่ยอดเงิน");
   return value > 0 ? ok(value) : wrong("ยอดเงินต้องมากกว่า 0");
 };
 const date = (parts: string[]): Read => {

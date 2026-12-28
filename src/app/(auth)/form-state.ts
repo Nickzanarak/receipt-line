@@ -6,6 +6,8 @@ export interface FormState {
   /** What went wrong that no field can repair. */
   problem?: string;
   done?: boolean;
+  /** The login has ended. */
+  login?: true;
 }
 
 export const TRY_AGAIN = "บันทึกไม่สำเร็จ ข้อมูลที่กรอกยังอยู่ กรุณาลองอีกครั้ง";

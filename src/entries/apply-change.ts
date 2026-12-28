@@ -58,8 +58,9 @@ export function applyChange<T extends Changeable>(entry: T, change: Omit<Change,
     // Whoever gives the other amounts too does not want one of them worked out.
     if (!hasOthers) next.subtotal = compared.subtotal;
     const vatIsRight = hasOthers && next.subtotal !== null ? gapOf(next) === 0 : compared.vatIsRight;
+    const isVatPossible = next.vat === null || next.vat <= highestVat(next.total + (next.wht ?? 0) + (next.discount ?? 0));
     // These two compared the amounts from before.
-    doubts = doubts.filter(({ why }) => why !== "sum_mismatch" && why !== "too_large");
+    doubts = doubts.filter(({ why }) => why !== "sum_mismatch" && !(why === "too_large" && isVatPossible));
     if (!vatIsRight && !doubts.some(({ field }) => field === "vat")) doubts.push({ field: "vat", why: "sum_mismatch" } satisfies Doubt);
   }
   const status = next.total === null ? "incomplete" : doubts.length > 0 ? "needs_review" : "saved";

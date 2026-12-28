@@ -1,16 +1,18 @@
 "use client";
 
 import { useActionState } from "react";
+import { type FormState, valuesOf } from "@/app/(auth)/form-state";
 import { submitSignUp } from "@/app/(auth)/sign-up/actions";
 import { BusinessFields } from "@/components/business-fields";
 import { Problem, SubmitButton, TextField } from "@/components/form";
+import { reach } from "@/components/reach";
 import { useShowProblem } from "@/components/use-show-problem";
 
 export function SignUpForm({ name, businessTypes }: { name: string; businessTypes: string[] }) {
-  const [{ values, fields, problem }, submit, pending] = useActionState(submitSignUp, {
-    values: { name },
-    fields: {},
-  });
+  const [{ values, fields, problem }, submit, pending] = useActionState(
+    (last: FormState, data: FormData) => reach<FormState>(submitSignUp(last, data), { values: valuesOf(data), fields: {} }),
+    { values: { name }, fields: {} },
+  );
   const form = useShowProblem(fields);
   const invalid = (id: string) => (fields[id] ? true : undefined);
   const field = (id: string) => ({ name: id, defaultValue: values[id], problem: fields[id] });

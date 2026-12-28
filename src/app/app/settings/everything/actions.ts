@@ -7,6 +7,7 @@ import { makeTicket } from "@/export/ticket";
 export interface PartState {
   /** Where the file is, for five minutes. */
   address?: string;
+  problem?: string;
 }
 
 export async function preparePart(part: number): Promise<PartState> {

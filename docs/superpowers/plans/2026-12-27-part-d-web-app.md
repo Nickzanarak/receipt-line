@@ -275,4 +275,17 @@ Actor gains closesOn: Date | null, and may not add while it is set
 - [x] Whole suite, typecheck, lint, build, `npm run web:check`. Break the rules in Review Focus one at a time and see a test fail.
 - [x] Update the overview plan and `README.md`. Push to `main`; read `/api/cron/work` once after the migration. Done on 28 Dec 2026, with an invented shop on the test site that was downloaded, closed and deleted.
 - [ ] With the owner on the real phone: open from the LINE menu, correct an entry, upload a photo, download Excel inside LINE.
-- [ ] Independent review of the whole part.
+- [x] Independent review of the whole part, on 28 Dec 2026 by two reviewers: one for the server, one for the pages.
+
+### What the review found
+
+Fixed, each with a test that failed before:
+
+- **A second typed entry was lost while the page said "saved".** Next keeps a page alive after it is left, and with it the ID of the form. `addTyped` now returns the next ID and where to go, instead of redirecting. Remember this for every form: what is in `useState` outlives the visit.
+- **Trying an upload again while the first request was still reading** could delete the stored picture. `claimFile` lets one request work on a file (`files.claimed_until`, migration 0009), and counts bills that are being read toward the limits.
+- **No connection, or a login that ended, wiped the form.** `reach()` wraps every action that a form calls. Forms with text answer `login: true` and show a link instead of redirecting.
+- **Unsaved corrections looked saved** after coming back. `useUnsaved` says so.
+- **Excel was preset to the month looked at before.** The form has the month as its key.
+- Smaller: a VAT that is too large stays in doubt; the ZIP is split by the age of the files, into parts of 100 MB; closing an account also removes files that no row knows of; one broken upload does not stop the others at night; the trash can show everything; the web saves only the very category that was chosen; settings on two open pages do not undo each other; IDs of fields are unique; amounts over 99,999,999.99 say so; finished uploads show the name of their file.
+
+Left as it is: a category that was deleted while a new entry was being typed becomes "อื่นๆ", as for all entries of a deleted category. Pages other than "เพิ่ม" do not show that files are still being sent, but the browser asks before closing.

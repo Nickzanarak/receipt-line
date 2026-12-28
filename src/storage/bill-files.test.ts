@@ -21,6 +21,12 @@ describe("bills in a folder on this computer", async () => {
     await files.remove([PATH]);
   });
 
+  test("are all found under their business", async () => {
+    for (const path of ["shop/1.jpg", "shop/web/2.png", "shop2/3.jpg"]) await files.put(path, bytes, "image/jpeg");
+    expect((await files.list("shop")).sort()).toEqual(["shop/1.jpg", "shop/web/2.png"]);
+    expect(await files.list("nobody")).toEqual([]);
+  });
+
   test("never leave the folder", async () => {
     await expect(files.put("../outside.jpg", bytes, "image/jpeg")).rejects.toThrow("path");
     await expect(files.get("a/../../outside.jpg")).rejects.toThrow("path");
@@ -69,6 +75,24 @@ describe("bills at Supabase", () => {
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ method: "DELETE", url: "https://project.supabase.co/storage/v1/object/bills" });
     expect(JSON.parse(String(sent[0].body))).toEqual({ prefixes: [PATH] });
+  });
+
+  test("are all found under their business, also in folders and when there are very many", async () => {
+    const file = (name: string) => ({ name, id: "x" });
+    const { sent, files } = storage(
+      { status: 200, body: JSON.stringify([{ name: "web", id: null }, ...Array.from({ length: 999 }, (_, i) => file(`${i}.jpg`))]) },
+      { status: 200, body: JSON.stringify([file("last.jpg")]) },
+      { status: 200, body: JSON.stringify([file("up.png")]) },
+    );
+    const found = await files.list("shop");
+    expect(found).toHaveLength(1001);
+    expect(found).toEqual(expect.arrayContaining(["shop/0.jpg", "shop/last.jpg", "shop/web/up.png"]));
+    expect(sent.map(({ url }) => url)).toEqual(Array(3).fill("https://project.supabase.co/storage/v1/object/list/bills"));
+    expect(sent.map(({ body }) => JSON.parse(String(body)))).toMatchObject([
+      { prefix: "shop", limit: 1000, offset: 0 },
+      { prefix: "shop", limit: 1000, offset: 1000 },
+      { prefix: "shop/web", limit: 1000, offset: 0 },
+    ]);
   });
 
   test("are looked at through an address that ends", async () => {

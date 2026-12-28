@@ -73,3 +73,11 @@ test("the entry of somebody else, or one that does not exist, is not found", asy
   }
   expect(await asShop((tx) => getFullEntry(tx, theirs.id))).toBeNull();
 });
+
+test("only the very category that was chosen is saved", async () => {
+  await db.insert(schema.categories).values({ businessId: shop.businessId, direction: "expense", name: "อาหารและรับรอง", position: 1 });
+  const { id } = await add();
+  // Renamed since the page was opened. Words in the chat may mean the similar one, a choice in a list does not.
+  expect(await edit(id, { category: "อาหาร" })).toMatchObject({ ok: false, why: "no_such_category" });
+  expect(await edit(id, { category: "อาหารและรับรอง" })).toMatchObject({ ok: true, entry: { category: "อาหารและรับรอง" } });
+});

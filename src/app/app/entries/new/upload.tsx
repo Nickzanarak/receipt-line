@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import type { Finished, UploadedEntry } from "@/app/api/uploads/answers";
 import { keepBoth } from "@/app/app/entries/new/actions";
 import { sendFile, type Step } from "@/app/app/entries/new/send-file";
@@ -13,8 +13,9 @@ const AT_ONCE = 2;
 interface Item {
   id: string;
   file: File;
-  state: { step: "waiting" } | Step | { step: "done"; result: Finished; kept?: boolean };
+  state: { step: "waiting" } | Step | { step: "done"; result: Finished; kept?: "saving" | "yes" | "failed" };
 }
+const askFirst = (event: BeforeUnloadEvent) => event.preventDefault();
 const isRunning = ({ state }: Item) => state.step !== "done";
 
 /** Sends bills, two at a time, and shows what became of each. */
@@ -26,19 +27,13 @@ export function Upload() {
   const lanes = useRef(0);
   const running = items.some(isRunning);
 
-  useEffect(() => {
-    if (!running) return;
-    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
-    addEventListener("beforeunload", ask);
-    return () => removeEventListener("beforeunload", ask);
-  }, [running]);
-
   const show = (id: string, state: Item["state"]) =>
     setItems((all) => all.map((item) => (item.id === id ? { ...item, state } : item)));
 
   async function work() {
     if (lanes.current >= AT_ONCE) return;
-    lanes.current++;
+    // Not in an effect: that ends when they look at another page, while the files still go on.
+    if (lanes.current++ === 0) addEventListener("beforeunload", askFirst);
     for (let item = queue.current.shift(); item; item = queue.current.shift()) {
       const { id, file } = item;
       const result = await sendFile(id, file, (step) => show(id, step));
@@ -46,7 +41,7 @@ export function Upload() {
       // So that the list has it, also when somebody goes back to it.
       if ("entry" in result) router.refresh();
     }
-    lanes.current--;
+    if (--lanes.current === 0) removeEventListener("beforeunload", askFirst);
   }
 
   function send(added: Item[]) {
@@ -70,10 +65,11 @@ export function Upload() {
 
   async function keep(item: Item, entryId: string) {
     const { state } = item;
-    if (state.step === "done" && (await keepBoth(entryId).catch(() => false))) {
-      show(item.id, { ...state, kept: true });
-      router.refresh();
-    }
+    if (state.step !== "done") return;
+    show(item.id, { ...state, kept: "saving" });
+    const isKept = await keepBoth(entryId).catch(() => false);
+    show(item.id, { ...state, kept: isKept ? "yes" : "failed" });
+    if (isKept) router.refresh();
   }
 
   return (
@@ -138,6 +134,11 @@ function Line({ item, onRetry, onKeep }: { item: Item; onRetry: () => void; onKe
           <p role="alert" className="text-sm text-problem">
             {result.problem}
           </p>
+          {result.login && (
+            <a href="/login" target="_blank" className="inline-flex min-h-11 items-center font-semibold text-brand underline">
+              เข้าสู่ระบบใหม่
+            </a>
+          )}
         </div>
         {result.again && (
           <button type="button" onClick={onRetry} className={ACTION}>
@@ -148,21 +149,27 @@ function Line({ item, onRetry, onKeep }: { item: Item; onRetry: () => void; onKe
     );
   }
   const { entry, duplicateOf } = result;
-  if (!duplicateOf || kept) return <EntryLink entry={entry} words="บันทึกแล้ว" />;
+  if (!duplicateOf || kept === "yes") return <EntryLink entry={entry} fileName={file.name} words="บันทึกแล้ว" />;
   return (
     <>
-      <EntryLink entry={duplicateOf} words="บันทึกไว้แล้ว จึงไม่ได้บันทึกซ้ำ" />
-      <button type="button" onClick={() => onKeep(entry.id)} className={ACTION}>
-        บันทึกเพิ่มอีกรายการ
+      <EntryLink entry={duplicateOf} fileName={file.name} words="บันทึกไว้แล้ว จึงไม่ได้บันทึกซ้ำ" />
+      <button type="button" onClick={() => onKeep(entry.id)} disabled={kept === "saving"} className={ACTION}>
+        {kept === "saving" ? "กำลังบันทึก…" : "บันทึกเพิ่มอีกรายการ"}
       </button>
+      {kept === "failed" && (
+        <p role="alert" className="text-sm text-problem">
+          ยังไม่ได้บันทึกเพิ่ม กรุณาตรวจอินเทอร์เน็ตแล้วลองอีกครั้ง
+        </p>
+      )}
     </>
   );
 }
 
-const EntryLink = ({ entry, words }: { entry: UploadedEntry; words: string }) => (
+const EntryLink = ({ entry, fileName, words }: { entry: UploadedEntry; fileName: string; words: string }) => (
   <Link href={`/app/entries/${entry.id}`} className="flex min-h-11 items-center justify-between gap-3">
     <span className="min-w-0">
       <span className="block truncate font-semibold underline">{entry.title}</span>
+      <span className="block truncate text-sm text-quiet">{fileName}</span>
       <span className={`block text-sm ${entry.check ? "font-semibold text-check" : "text-quiet"}`}>
         {words}
         {entry.check && ` ช่วยดู: ${entry.check}`}

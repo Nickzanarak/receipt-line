@@ -3,15 +3,20 @@
 import { useActionState, useState } from "react";
 import { add, type CategoryState, remove, rename } from "@/app/app/settings/categories/actions";
 import { BOX, Problem } from "@/components/form";
+import { reach } from "@/components/reach";
 import type { Direction } from "@/bill/check-bill";
 import type { CategoryInUse } from "@/entries/edit-categories";
 
 const START: CategoryState = { tries: 0 };
+const typedName = ({ tries }: CategoryState, data: FormData) => ({ tries: tries + 1, name: String(data.get("name") ?? "") });
 const MAIN = "min-h-12 shrink-0 rounded-control bg-brand px-4 font-semibold text-white disabled:opacity-60";
 const QUIET = "min-h-11 px-2 font-semibold text-brand underline";
 
 export function AddCategory({ direction, label }: { direction: Direction; label: string }) {
-  const [state, submit, pending] = useActionState(add.bind(null, direction), START);
+  const [state, submit, pending] = useActionState(
+    (last: CategoryState, data: FormData) => reach<CategoryState>(add(direction, last, data), typedName(last, data)),
+    START,
+  );
   return (
     <form action={submit} noValidate className="mt-3 border-t border-line pt-4">
       <label htmlFor={`new-${direction}`} className="font-medium">
@@ -72,7 +77,7 @@ interface EditProps {
 
 function Rename({ category: { id, name }, onClose, onRemove }: EditProps & { onRemove: () => void }) {
   const [state, submit, pending] = useActionState(async (last: CategoryState, data: FormData) => {
-    const next = await rename(id, last, data);
+    const next: CategoryState = await reach(rename(id, last, data), typedName(last, data));
     if (next.done) onClose();
     return next;
   }, START);
@@ -107,7 +112,10 @@ function Rename({ category: { id, name }, onClose, onRemove }: EditProps & { onR
 }
 
 function Remove({ category: { id, name, count }, onClose }: EditProps) {
-  const [state, submit, pending] = useActionState(remove.bind(null, id), START);
+  const [state, submit, pending] = useActionState(
+    (last: CategoryState) => reach<CategoryState>(remove(id, last), { tries: last.tries + 1 }),
+    START,
+  );
   return (
     <form action={submit} className="py-3">
       <p>

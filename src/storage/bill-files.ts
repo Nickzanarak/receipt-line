@@ -1,5 +1,5 @@
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { dirname, resolve, sep } from "node:path";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { StorageClient } from "@supabase/storage-js";
 import { signed } from "@/auth/signed";
 import { type Env, isLocal } from "@/lib/env";
@@ -8,6 +8,8 @@ export const BUCKET = "bills";
 /** Where bills go while developing. Git ignores this folder. */
 const LOCAL_FOLDER = "private/dev-files";
 const TIMEOUT_MS = 30_000;
+/** The most that the storage names at once. */
+const LIST_STEP = 1000;
 
 /**
  * Where the pictures of bills are. The storage knows no customers: only pass a
@@ -19,6 +21,8 @@ export interface BillFiles {
   get(path: string): Promise<Uint8Array | null>;
   /** Does not mind paths that are gone already. */
   remove(paths: string[]): Promise<void>;
+  /** The paths of all files in this folder and the folders in it. */
+  list(folder: string): Promise<string[]>;
   /** An address at which anybody can look at this file, for so many seconds. */
   link(path: string, seconds: number): Promise<string>;
   /** An address to which a browser can send this one file, with PUT. It works for two hours. */
@@ -70,6 +74,19 @@ export function supabaseFiles(login: { url: string; key: string }, fetcher?: typ
       const { error } = await bucket.remove(paths);
       if (error) throw new StorageFailed("remove a file", (error as Failure).status);
     },
+    async list(folder) {
+      const found: string[] = [];
+      const inside: string[] = [];
+      for (let offset = 0; ; offset += LIST_STEP) {
+        const { data, error } = await bucket.list(folder, { limit: LIST_STEP, offset });
+        if (error) throw new StorageFailed("list files", (error as Failure).status);
+        // A folder has no ID.
+        for (const { name, id } of data) (id === null ? inside : found).push(`${folder}/${name}`);
+        if (data.length < LIST_STEP) break;
+      }
+      for (const path of inside) found.push(...(await this.list(path)));
+      return found;
+    },
     async link(path, seconds) {
       const { data, error } = await bucket.createSignedUrl(path, seconds);
       if (error) throw new StorageFailed("show a file", (error as Failure).status);
@@ -107,6 +124,13 @@ export function folderFiles(folder: string): BillFiles {
     },
     async remove(paths) {
       await Promise.all(paths.map((path) => rm(place(path), { force: true })));
+    },
+    async list(folder) {
+      const found = await readdir(place(folder), { recursive: true, withFileTypes: true }).catch((error: { code?: string }) => {
+        if (error.code === "ENOENT") return [];
+        throw error;
+      });
+      return found.filter((entry) => entry.isFile()).map(({ parentPath, name }) => relative(root, join(parentPath, name)).replaceAll(sep, "/"));
     },
     link: (path, seconds) => localLink({ path, may: "read" }, seconds),
     uploadLink: (path) => localLink({ path, may: "write" }, 2 * 60 * 60),

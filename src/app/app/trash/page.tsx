@@ -13,30 +13,46 @@ import { formatThaiDate } from "@/lib/thai-date";
 
 export const metadata = { title: "ถังขยะ" };
 
-export default function TrashPage() {
+type Props = PageProps<"/app/trash">;
+/** How many at first, and how many more each time. */
+const STEP = 200;
+
+export default function TrashPage({ searchParams }: Props) {
   return (
     <div className="max-w-2xl">
       <BackLink href="/app/settings">ตั้งค่า</BackLink>
       <h1 className="text-2xl font-bold">ถังขยะ</h1>
       <p className="mt-1 mb-3">รายการที่ลบเก็บไว้ {KEEP_DAYS} วัน แล้วลบถาวรพร้อมรูปบิล ไม่นับในยอดรวม</p>
       <Suspense fallback={<p role="status">กำลังโหลด…</p>}>
-        <Trash />
+        <Trash searchParams={searchParams} />
       </Suspense>
     </div>
   );
 }
 
-async function Trash() {
+async function Trash({ searchParams }: Pick<Props, "searchParams">) {
+  const most = Math.min(Math.max(Number((await searchParams).n) || 0, STEP), 10_000);
   const { userId, businessId } = await requireActor("/app/trash");
   await connection();
-  const entries = await withScope(getDb(), { userId }, (tx) => trashOf(tx, businessId));
+  const { entries, isAll } = await withScope(getDb(), { userId }, (tx) => trashOf(tx, businessId, Math.ceil(most)));
   if (entries.length === 0) return <p className="rounded-card bg-card px-5 py-6">ไม่มีรายการในถังขยะ</p>;
   return (
-    <ul className="divide-y divide-line overflow-hidden rounded-card bg-card">
-      {entries.map((entry) => (
-        <Line key={entry.id} entry={entry} />
-      ))}
-    </ul>
+    <>
+      <ul className="divide-y divide-line overflow-hidden rounded-card bg-card">
+        {entries.map((entry) => (
+          <Line key={entry.id} entry={entry} />
+        ))}
+      </ul>
+      {!isAll && (
+        <Link
+          href={`/app/trash?n=${entries.length + STEP}`}
+          scroll={false}
+          className="mt-3 flex min-h-12 items-center justify-center rounded-control bg-card font-semibold text-brand"
+        >
+          แสดงรายการที่ลบก่อนหน้านี้
+        </Link>
+      )}
+    </>
   );
 }
 

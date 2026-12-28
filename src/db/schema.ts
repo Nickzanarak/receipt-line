@@ -227,6 +227,8 @@ export const files = pgTable(
     sha256: text().notNull(),
     mediaType: text().notNull(),
     sizeBytes: integer().notNull(),
+    /** Until then somebody is making an entry of it, and nobody else may. */
+    claimedUntil: timestamp({ withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [

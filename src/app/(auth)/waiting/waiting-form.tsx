@@ -1,15 +1,17 @@
 "use client";
 
 import { useActionState } from "react";
+import { type FormState, valuesOf } from "@/app/(auth)/form-state";
 import { submitWaiting } from "@/app/(auth)/waiting/actions";
 import { Problem, SubmitButton, TextField } from "@/components/form";
+import { reach } from "@/components/reach";
 import { useShowProblem } from "@/components/use-show-problem";
 
 export function WaitingForm({ name }: { name: string }) {
-  const [{ values, fields, problem, done }, submit, pending] = useActionState(submitWaiting, {
-    values: { name },
-    fields: {},
-  });
+  const [{ values, fields, problem, done }, submit, pending] = useActionState(
+    (last: FormState, data: FormData) => reach<FormState>(submitWaiting(last, data), { values: valuesOf(data), fields: {} }),
+    { values: { name }, fields: {} },
+  );
   const form = useShowProblem(fields);
   if (done) return <p role="status" className="mt-6">ลงชื่อแล้ว เราจะติดต่อกลับเมื่อถึงคิวของคุณ</p>;
 
