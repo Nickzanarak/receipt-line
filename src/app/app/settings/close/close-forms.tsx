@@ -25,7 +25,7 @@ export function CloseForm({ businessName }: { businessName: string }) {
       <button
         type="submit"
         disabled={pending}
-        className="mt-4 min-h-12 w-full rounded-control bg-problem px-4 font-semibold text-white disabled:opacity-60"
+        className="mt-4 btn w-full bg-problem text-paper"
       >
         {pending ? "กำลังปิดบัญชี…" : "ปิดบัญชีและลบข้อมูล"}
       </button>

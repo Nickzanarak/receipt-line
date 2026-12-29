@@ -5,6 +5,8 @@ import { dayOf, forOwner } from "@/app/app/owner/for-owner";
 import { QuotaForm, StatusForm } from "@/app/app/owner/owner-forms";
 import { BackLink } from "@/components/back-link";
 import { Notice } from "@/components/notice";
+import { Loading } from "@/components/pen";
+import { Turn } from "@/components/turn";
 import { formatThaiDate } from "@/lib/thai-date";
 import { customersOf } from "@/service/owner";
 
@@ -14,16 +16,18 @@ type Props = PageProps<"/app/owner/customers/[id]">;
 
 export default function CustomerPage({ params }: Props) {
   return (
-    <Suspense
-      fallback={
-        <>
-          <h1 className="sr-only">ลูกค้า</h1>
-          <p role="status">กำลังโหลด…</p>
-        </>
-      }
-    >
-      <CustomerDetails params={params} />
-    </Suspense>
+    <Turn>
+      <Suspense
+        fallback={
+          <>
+            <h1 className="sr-only">ลูกค้า</h1>
+            <Loading />
+          </>
+        }
+      >
+        <CustomerDetails params={params} />
+      </Suspense>
+    </Turn>
   );
 }
 
@@ -42,11 +46,11 @@ async function CustomerDetails({ params }: Pick<Props, "params">) {
   return (
     <div className="max-w-xl">
       <BackLink href="/app/owner">เจ้าของระบบ</BackLink>
-      <h1 className="mb-3 text-2xl font-bold break-words">{name}</h1>
+      <h1 className="mb-3 text-3xl leading-snug font-bold break-words">{name}</h1>
       {closesOn && (
         <Notice className="mb-4">ลูกค้าปิดบัญชีแล้ว ข้อมูลทั้งหมดจะถูกลบ {formatThaiDate(closesOn)}</Notice>
       )}
-      <div className="space-y-6 rounded-card bg-card px-4 py-5">
+      <div className="space-y-6 slip">
         <dl className="space-y-2">
           {facts.map(([label, value]) => (
             <div key={label} className="flex justify-between gap-3">

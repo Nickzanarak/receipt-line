@@ -3,12 +3,13 @@
 import { useActionState, useId, useState } from "react";
 import { forget, giveCode, type OwnerState, saveBudget, saveQuota, setStatus, takeBackCode } from "@/app/app/owner/actions";
 import { BOX, Problem } from "@/components/form";
+import { Stamp } from "@/components/pen";
 import { reach } from "@/components/reach";
 
 const START: OwnerState = { tries: 0 };
-const MAIN = "min-h-12 shrink-0 rounded-control bg-brand px-4 font-semibold text-white disabled:opacity-60";
-const QUIET = "min-h-11 px-2 font-semibold text-brand underline disabled:opacity-60";
-const RED = "min-h-12 rounded-control bg-problem px-4 font-semibold text-white disabled:opacity-60";
+const MAIN = "btn btn-main shrink-0";
+const QUIET = "link min-h-11 px-2 font-semibold";
+const RED = "btn bg-problem text-paper";
 
 type Send = (last: OwnerState, data: FormData) => Promise<OwnerState>;
 const useSend = (send: Send) =>
@@ -52,8 +53,8 @@ function NumberForm({ label, hint, now, send }: { label: string; hint: string; n
         </button>
       </div>
       <Problem id={`${id}-problem`}>{problem}</Problem>
-      <p role="status" className="font-semibold text-brand">
-        {!pending && done && "บันทึกแล้ว"}
+      <p role="status" className="mt-1">
+        {!pending && done && <Stamp>บันทึกแล้ว</Stamp>}
       </p>
     </form>
   );
@@ -69,7 +70,7 @@ export function StatusForm({ id, name, isSuspended }: { id: string; name: string
   });
   if (!isSuspended && !isAsking) {
     return (
-      <button type="button" onClick={() => setAsking(true)} className="min-h-11 text-problem underline">
+      <button type="button" onClick={() => setAsking(true)} className="min-h-11 text-problem underline underline-offset-4">
         ระงับบัญชีนี้
       </button>
     );
@@ -124,7 +125,7 @@ export function Code({ id, code }: { id: string; code: string }) {
         <button type="button" onClick={copy} className={QUIET}>
           คัดลอกคำเชิญ
         </button>
-        <button type="submit" disabled={pending} aria-label={`ยกเลิกรหัส ${code}`} className="min-h-11 px-2 text-problem underline disabled:opacity-60">
+        <button type="submit" disabled={pending} aria-label={`ยกเลิกรหัส ${code}`} className="min-h-11 px-2 text-problem underline underline-offset-4 disabled:opacity-60">
           ยกเลิกรหัส
         </button>
       </div>
@@ -143,7 +144,7 @@ export function ForgetForm({ id, name }: { id: string; name: string }) {
   const [{ problem }, submit, pending] = useSend((last) => forget(id, last));
   if (!isAsking) {
     return (
-      <button type="button" onClick={() => setAsking(true)} aria-label={`ลบ ${name} ออกจากคิว`} className="min-h-11 text-problem underline">
+      <button type="button" onClick={() => setAsking(true)} aria-label={`ลบ ${name} ออกจากคิว`} className="min-h-11 text-problem underline underline-offset-4">
         ลบออกจากคิว
       </button>
     );

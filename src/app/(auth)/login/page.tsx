@@ -13,7 +13,7 @@ const PROBLEMS: Record<string, string> = {
 export default function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
     <>
-      <h1 className="text-2xl font-semibold">เข้าสู่ระบบ</h1>
+      <h1 className="text-4xl leading-snug font-bold">เข้าสู่ระบบ</h1>
       <Suspense fallback={<LineButton>เข้าสู่ระบบด้วย LINE</LineButton>}>
         <Login searchParams={searchParams} />
       </Suspense>

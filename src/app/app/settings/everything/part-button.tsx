@@ -17,7 +17,7 @@ export function PartButton({ part, children }: { part: number; children: string 
       <button
         type="submit"
         disabled={pending}
-        className="min-h-12 w-full rounded-control bg-brand px-4 font-semibold text-white disabled:opacity-60"
+        className="btn btn-main w-full"
       >
         {pending ? "กำลังเตรียมไฟล์…" : children}
       </button>

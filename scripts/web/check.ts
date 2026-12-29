@@ -104,7 +104,8 @@ async function main() {
     ];
     // Both at the same time. Only the phone changes anything, after it has seen every page.
     const visit = async ([size, viewport]: [string, { width: number; height: number }]) => {
-      const page = await browser.newPage({ viewport });
+      // The computer belongs to somebody who has asked for less motion.
+      const page = await browser.newPage({ viewport, reducedMotion: size === "computer" ? "reduce" : "no-preference" });
       page.on("console", (message) => {
         if (message.type() === "error" && !page.url().endsWith("/nowhere")) problems.push(`${page.url()} (${size}): ${message.text()}`);
       });
@@ -117,6 +118,7 @@ async function main() {
         }
         await page.goto(SITE + path, { waitUntil: "networkidle" });
         problems.push(...(await problemsOf(page)).map((problem) => `${name} (${size}): ${problem}`));
+        problems.push(...(await settle(page)).map((problem) => `${name} (${size}): ${problem}`));
         await page.screenshot({ path: `${PICTURES}/${name}-${size}.png`, fullPage: /^(site-|entry-|add|home|categories|download|business|everything|close|owner)/.test(name) });
       }
       if (size === "phone") {
@@ -167,7 +169,8 @@ const problemsOf = (page: Page) =>
     // The page before this one stays in the document, hidden.
     if ([...document.querySelectorAll("h1")].filter((title) => title.checkVisibility()).length !== 1) found.push("does not have exactly one <h1>");
     for (const element of document.querySelectorAll("header a, footer a, main summary, main a, main button, main select, main input:not([type=radio], [type=file]), main label:has([type=radio], [type=file]), nav a")) {
-      const { width, height } = element.getBoundingClientRect();
+      // As it is laid out: on its way it can be a little smaller.
+      const { offsetWidth: width, offsetHeight: height } = element as HTMLElement;
       const isInText = element.matches("p a, label a");
       if (width > 0 && height < 44 && !isInText) {
         found.push(`"${element.textContent || element.getAttribute("name")}" is ${height} px high`);
@@ -177,6 +180,24 @@ const problemsOf = (page: Page) =>
       if (image.complete && image.naturalWidth === 0) found.push(`no picture at ${image.src}`);
     }
     return found;
+  });
+
+/** Scrolls down and up again, and waits for the motion to end. Then everything has to be there. */
+const settle = (page: Page) =>
+  page.evaluate(async () => {
+    for (let y = 0; y < document.documentElement.scrollHeight; y += innerHeight * 0.7) {
+      scrollTo({ top: y, behavior: "instant" });
+      await new Promise((go) => setTimeout(go, 30));
+    }
+    scrollTo({ top: 0, behavior: "instant" });
+    await new Promise((go) => setTimeout(go, 30));
+    // Faster than anybody could watch it. What never ends is left alone.
+    for (const motion of document.getAnimations()) if (motion.effect?.getComputedTiming().endTime !== Infinity) motion.finish();
+    await new Promise((go) => setTimeout(go, 30));
+    return [...document.querySelectorAll("main *")]
+      .filter((element) => element.checkVisibility() && element.textContent?.trim() && !element.closest("details:not([open])"))
+      .filter((element) => Number(getComputedStyle(element).opacity) < 0.5 && !element.matches(":disabled"))
+      .map((element) => `"${element.textContent!.trim().slice(0, 40)}" cannot be seen`);
   });
 
 /** What a person does with the list. */
@@ -189,7 +210,8 @@ async function walkThroughList(page: Page, userId: string, inChat: string): Prom
   await page.context().addCookies([{ name, value, url: SITE, httpOnly: true }]);
   // Both pages must say the same.
   const amount = async (label: string) =>
-    (await page.locator("main dl > div", { has: page.getByText(label, { exact: true }) }).locator("dd").innerText()).trim();
+    // On the overview the digits roll. What a screen reader says comes first.
+    (await page.locator("main dl > div", { has: page.getByText(label, { exact: true }) }).locator("dd").innerText()).trim().split("\n")[0];
   const sums = async (path: string) => {
     await page.goto(SITE + path, { waitUntil: "networkidle" });
     return [await amount("เงินเข้า"), await amount("เงินออก")].join(" / ");
@@ -577,9 +599,10 @@ async function fill(db: Awaited<ReturnType<typeof createTestDb>>) {
   await db.update(schema.categories).set({ position: 99 }).where(eq(schema.categories.name, "อื่นๆ"));
   const categoryId = (name: string) => added.find((category) => category.name === name)?.id;
 
-  const drawing = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800"><rect width="600" height="800" fill="#7c5a3c"/>
-    <rect x="110" y="70" width="380" height="660" fill="#fdfdf8"/>${Array.from({ length: 12 }, (_, i) => `<rect x="150" y="${130 + i * 45}" width="${i % 3 ? 300 : 180}" height="12" fill="#555"/>`).join("")}</svg>`;
-  const bytes = new Uint8Array(await sharp(Buffer.from(drawing)).jpeg().toBuffer());
+  // One of the invented bills of the front page, photographed on a table.
+  const paper = await sharp("public/bills/pajaew.webp").resize({ width: 640 }).toBuffer();
+  const table = sharp({ create: { width: 760, height: 900, channels: 3, background: "#7c5a3c" } });
+  const bytes = new Uint8Array(await table.composite([{ input: paper }]).jpeg().toBuffer());
   const document = await PDFDocument.create();
   document.addPage([420, 595]).drawText("Invoice 1,284.00", { x: 60, y: 500 });
   const keep = async (type: string, mediaType: string, content: Uint8Array) => {

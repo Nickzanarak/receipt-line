@@ -57,7 +57,7 @@ export function EntryFields({ values, problems, checks, categories, thisYear, wi
       <TextField
         label="ยอดชำระ (บาท)"
         {...amount("total")}
-        className={`${BOX} text-2xl! font-bold tabular-nums`}
+        className={`${BOX} text-3xl! font-bold tabular-nums`}
       />
       <DateField
         label="วันที่บนบิล"
@@ -103,7 +103,7 @@ export function EntryFields({ values, problems, checks, categories, thisYear, wi
         <Problem>{problems.paid}</Problem>
       </div>
       <details open={isTaxOpen} className="border-t border-line pt-2">
-        <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-brand underline">
+        <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-brand underline underline-offset-4">
           รายละเอียดภาษีและเอกสาร
         </summary>
         <div className="mt-2 grid gap-5">
@@ -141,11 +141,11 @@ function Choice({
     <fieldset>
       <legend className="font-medium">{label}</legend>
       {hint && <p className="text-sm text-quiet">{hint}</p>}
-      <div className="mt-1 grid grid-cols-2 gap-1 rounded-control border border-field p-1">
+      <div className="relative mt-1 grid grid-cols-2 gap-1 rounded-control border border-field p-1 before:absolute before:inset-y-1 before:left-1 before:w-[calc(50%-0.375rem)] before:rounded-[0.125rem] before:bg-ink before:transition-[translate] before:duration-350 before:ease-settle has-[label:last-child_:checked]:before:translate-x-[calc(100%+0.25rem)]">
         {options.map(([value, text]) => (
           <label
             key={value}
-            className="grid min-h-11 cursor-pointer place-items-center rounded-[0.625rem] has-checked:bg-brand has-checked:font-semibold has-checked:text-white has-focus-visible:outline-3 has-focus-visible:outline-income"
+            className="relative grid min-h-11 cursor-pointer place-items-center rounded-[0.125rem] transition-colors duration-200 has-checked:font-semibold has-checked:text-paper has-focus-visible:outline-3 has-focus-visible:outline-brand"
           >
             <input
               type="radio"

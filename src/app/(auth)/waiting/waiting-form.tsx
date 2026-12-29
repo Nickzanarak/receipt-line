@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { type FormState, valuesOf } from "@/app/(auth)/form-state";
 import { submitWaiting } from "@/app/(auth)/waiting/actions";
 import { Problem, SubmitButton, TextField } from "@/components/form";
+import { Stamp } from "@/components/pen";
 import { reach } from "@/components/reach";
 import { useShowProblem } from "@/components/use-show-problem";
 
@@ -13,7 +14,12 @@ export function WaitingForm({ name }: { name: string }) {
     { values: { name }, fields: {} },
   );
   const form = useShowProblem(fields);
-  if (done) return <p role="status" className="mt-6">ลงชื่อแล้ว เราจะติดต่อกลับเมื่อถึงคิวของคุณ</p>;
+  if (done) return (
+      <div role="status" className="mt-6 animate-rise">
+        <Stamp>ลงชื่อแล้ว</Stamp>
+        <p className="mt-3">เราจะติดต่อกลับเมื่อถึงคิวของคุณ</p>
+      </div>
+    );
 
   const field = (id: string) => ({ name: id, defaultValue: values[id], problem: fields[id] });
   return (
@@ -27,7 +33,7 @@ export function WaitingForm({ name }: { name: string }) {
       />
       <p className="text-sm text-quiet">
         เราเก็บชื่อและช่องทางติดต่อนี้ตาม
-        <a href="/privacy" target="_blank" className="underline">
+        <a href="/privacy" target="_blank" className="link">
           นโยบายข้อมูลส่วนบุคคล
         </a>
       </p>

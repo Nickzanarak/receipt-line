@@ -6,6 +6,7 @@ import { save } from "@/app/app/settings/business/actions";
 import { BusinessFields } from "@/components/business-fields";
 import { Problem, SubmitButton } from "@/components/form";
 import { LogInAgain } from "@/components/log-in-again";
+import { Stamp } from "@/components/pen";
 import { reach } from "@/components/reach";
 import { useShowProblem } from "@/components/use-show-problem";
 import { useUnsaved } from "@/components/use-unsaved";
@@ -31,7 +32,7 @@ export function SettingsForm({ settings, businessTypes }: { settings: Record<str
       {login && <LogInAgain />}
       <SubmitButton pending={pending}>บันทึก</SubmitButton>
       <p role="status" className={`font-semibold ${isUnsaved ? "text-check" : "text-brand"}`}>
-        {!pending && (isUnsaved ? "ยังไม่ได้บันทึก" : done && "บันทึกแล้ว")}
+        {!pending && (isUnsaved ? <span className="font-pen text-lg">ยังไม่ได้บันทึก</span> : done && <Stamp>บันทึกแล้ว</Stamp>)}
       </p>
     </form>
   );

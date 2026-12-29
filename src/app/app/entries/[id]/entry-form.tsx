@@ -4,15 +4,16 @@ import { useActionState } from "react";
 import { valuesOf } from "@/app/(auth)/form-state";
 import { type EntryFormState, saveEntry } from "@/app/app/entries/[id]/actions";
 import { EntryFields, type EntryFieldsProps } from "@/app/app/entries/[id]/entry-fields";
-import { Problem } from "@/components/form";
+import { Pending, Problem } from "@/components/form";
 import { LogInAgain } from "@/components/log-in-again";
 import { Notice } from "@/components/notice";
+import { Stamp } from "@/components/pen";
 import { reach } from "@/components/reach";
 import { useShowProblem } from "@/components/use-show-problem";
 import { useUnsaved } from "@/components/use-unsaved";
 
 const START: EntryFormState = { tries: 0, fields: {} };
-const DONE = { saved: "บันทึกแล้ว", confirmed: "บันทึกแล้ว ไม่มีอะไรต้องตรวจในรายการนี้" };
+const DONE = { saved: "", confirmed: "ไม่มีอะไรต้องตรวจในรายการนี้" };
 
 export function EntryForm({
   id,
@@ -34,7 +35,7 @@ export function EntryForm({
   const saved = state.before ?? fields.values;
   const version = `${state.tries} ${state.values ? "" : seen}`;
   const { isUnsaved, cameBack, onChange } = useUnsaved(version, saved, state.values !== undefined);
-  const button = "min-h-12 flex-1 rounded-control px-4 font-semibold disabled:opacity-60";
+  const button = "btn flex-1";
   return (
     // noValidate: our own messages are in Thai, those of the browser may not be.
     <form ref={form} action={submit} onChange={onChange} noValidate>
@@ -50,19 +51,24 @@ export function EntryForm({
       <Problem>{state.problem}</Problem>
       {state.login && <LogInAgain />}
       <p role="status" className={`mt-5 font-semibold ${isUnsaved ? "text-check" : "text-brand"}`}>
-        {!pending && (isUnsaved ? "ยังไม่ได้บันทึก" : state.done && DONE[state.done])}
+        {!pending && isUnsaved && <span className="font-pen text-lg">ยังไม่ได้บันทึก</span>}
+        {!pending && !isUnsaved && state.done && (
+          <>
+            <Stamp>บันทึกแล้ว</Stamp> {DONE[state.done]}
+          </>
+        )}
       </p>
       <div className="mt-2 flex gap-2">
         {/* First, so that the Enter key saves and does not confirm. */}
         <button
           type="submit"
           disabled={pending}
-          className={`${button} ${canConfirm ? "border border-field bg-card text-brand" : "bg-brand text-white"}`}
+          className={`${button} ${canConfirm ? "btn-line" : "btn-main"}`}
         >
-          {pending ? "กำลังบันทึก…" : "บันทึก"}
+          {pending ? <Pending>กำลังบันทึก…</Pending> : "บันทึก"}
         </button>
         {canConfirm && (
-          <button type="submit" name="intent" value="confirm" disabled={pending} className={`${button} bg-brand text-white`}>
+          <button type="submit" name="intent" value="confirm" disabled={pending} className={`${button} btn-main`}>
             ถูกต้องแล้ว
           </button>
         )}

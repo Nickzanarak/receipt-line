@@ -6,6 +6,8 @@ import { BudgetForm } from "@/app/app/owner/owner-forms";
 import { BackLink } from "@/components/back-link";
 import { RightIcon } from "@/components/icons";
 import { Notice } from "@/components/notice";
+import { Loading } from "@/components/pen";
+import { DEEPER, Turn } from "@/components/turn";
 import { AI_UNAVAILABLE } from "@/entries/ai-usage";
 import { formatThaiDate, formatThaiMonthInFull, todayInBangkok } from "@/lib/thai-date";
 import {
@@ -25,21 +27,23 @@ import {
 
 export const metadata = { title: "เจ้าของระบบ" };
 
-const CARD = "min-w-0 rounded-card bg-card px-4 py-5";
+const CARD = "slip min-w-0";
 const count = (n: number) => n.toLocaleString("en");
 
 export default function OwnerPage() {
   return (
-    <Suspense
-      fallback={
-        <>
-          <h1 className="sr-only">ตั้งค่า</h1>
-          <p role="status">กำลังโหลด…</p>
-        </>
-      }
-    >
-      <Owner />
-    </Suspense>
+    <Turn>
+      <Suspense
+        fallback={
+          <>
+            <h1 className="sr-only">ตั้งค่า</h1>
+            <Loading />
+          </>
+        }
+      >
+        <Owner />
+      </Suspense>
+    </Turn>
   );
 }
 
@@ -57,11 +61,11 @@ async function Owner() {
   return (
     <>
       <BackLink href="/app/settings">ตั้งค่า</BackLink>
-      <h1 className="mb-3 text-2xl font-bold">เจ้าของระบบ</h1>
-      <div className="grid items-start gap-4 lg:grid-cols-2">
+      <h1 className="mb-3 text-4xl leading-snug font-bold">เจ้าของระบบ</h1>
+      <div className="grid items-start gap-x-14 gap-y-6 lg:grid-cols-2">
         <div className="grid min-w-0 gap-4">
           <Today {...today} />
-          <Link href="/app/owner/invites" className={`${CARD} flex items-center justify-between gap-3`}>
+          <Link href="/app/owner/invites" transitionTypes={DEEPER} className={`${CARD} flex items-center justify-between gap-3`}>
             <span>
               <span className="block text-lg font-bold">รหัสเชิญ</span>
               <span className="block text-quiet">
@@ -90,15 +94,15 @@ function Today({ spent, budget }: { spent: number; budget: number }) {
   const part = budget > 0 ? Math.min(1, spent / budget) : 1;
   return (
     <section className={CARD}>
-      <h2 className="text-lg font-bold">ค่า AI วันนี้</h2>
+      <h2 className="text-xl font-bold">ค่า AI วันนี้</h2>
       <p className="mt-1">
         <span className="text-3xl font-bold tabular-nums">{inDollars(spent)}</span>{" "}
         <span className="text-quiet">จากเพดาน {budget > 0 ? inDollars(budget) : "$0.00"}</span>
       </p>
-      <span aria-hidden="true" className="mt-2 mb-4 block h-2 rounded-full bg-paper">
+      <span aria-hidden="true" className="mt-2 mb-4 block h-2.5 bg-tray">
         <span
           style={{ width: `${part * 100}%` }}
-          className={`block h-full min-w-1 rounded-full ${part >= 0.8 ? "bg-problem" : "bg-brand"}`}
+          className={`block h-full min-w-1 origin-left animate-grow ${part >= 0.8 ? "bg-problem" : "bg-ink"}`}
         />
       </span>
       {part >= 0.8 && (
@@ -118,11 +122,11 @@ function Today({ spent, budget }: { spent: number; budget: number }) {
 function Customers({ customers }: { customers: Customer[] }) {
   return (
     <section className={CARD}>
-      <h2 className="text-lg font-bold">ลูกค้า {count(customers.length)} ราย</h2>
+      <h2 className="text-xl font-bold">ลูกค้า {count(customers.length)} ราย</h2>
       <ul className="mt-1 divide-y divide-line">
         {customers.map(({ id, name, status, closesOn, used, quota, lastEntryAt }) => (
           <li key={id}>
-            <Link href={`/app/owner/customers/${id}`} className="flex min-h-14 items-center justify-between gap-3 py-2">
+            <Link href={`/app/owner/customers/${id}`} transitionTypes={DEEPER} className="flex min-h-14 items-center justify-between gap-3 py-2">
               <span className="min-w-0">
                 <span className="block font-semibold break-words">{name}</span>
                 <span className="block text-sm text-quiet">
@@ -144,7 +148,7 @@ function LastBackup({ backup }: { backup: Backup }) {
   const { at, problems } = backup;
   return (
     <section className={CARD}>
-      <h2 className="text-lg font-bold">สำรองข้อมูล</h2>
+      <h2 className="text-xl font-bold">สำรองข้อมูล</h2>
       <p className="mt-1">{at ? `ครั้งล่าสุด ${timeOf(at)}` : "ยังไม่เคยสำรอง"}</p>
       {isLate(backup) && (
         <Notice className="mt-3">
@@ -166,7 +170,7 @@ const KINDS: Record<string, string> = {
 function Stuck({ work, unread }: { work: StuckWork[]; unread: number }) {
   return (
     <section className={CARD}>
-      <h2 className="text-lg font-bold">งานที่ล้มหรือค้าง</h2>
+      <h2 className="text-xl font-bold">งานที่ล้มหรือค้าง</h2>
       <p className="text-sm text-quiet">จากแชท ใน 30 วันนี้ งานที่ล้ม ระบบบอกลูกค้าให้ส่งใหม่</p>
       {unread > 0 && (
         <Notice className="mt-3">
@@ -206,7 +210,7 @@ function Costs({ costs }: { costs: AiCost[] }) {
   }
   return (
     <section className={CARD}>
-      <h2 className="text-lg font-bold">ค่า AI เดือน{formatThaiMonthInFull(todayInBangkok().slice(0, 7))}</h2>
+      <h2 className="text-xl font-bold">ค่า AI เดือน{formatThaiMonthInFull(todayInBangkok().slice(0, 7))}</h2>
       <p className="mt-1 text-3xl font-bold tabular-nums">{inDollars(total)}</p>
       <p className="text-quiet">
         อ่านบิลสำเร็จ {count(read)} ใบ

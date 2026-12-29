@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { Loading } from "@/components/pen";
+import { Turn } from "@/components/turn";
 import { DAYS_TO_CHANGE_MIND } from "@/entries/allowance";
 import { CloseForm } from "@/app/app/settings/close/close-forms";
 import { requireActor } from "@/auth/current";
@@ -9,29 +11,31 @@ export const metadata = { title: "ปิดบัญชี" };
 
 export default function ClosePage() {
   return (
-    <div className="max-w-xl">
-      <BackLink href="/app/settings">ตั้งค่า</BackLink>
-      <h1 className="mb-3 text-2xl font-bold">ปิดบัญชี</h1>
-      <Suspense fallback={<p role="status">กำลังโหลด…</p>}>
-        <Close />
-      </Suspense>
-    </div>
+    <Turn>
+      <div className="max-w-xl">
+        <BackLink href="/app/settings">ตั้งค่า</BackLink>
+        <h1 className="mb-3 text-4xl leading-snug font-bold">ปิดบัญชี</h1>
+        <Suspense fallback={<Loading />}>
+          <Close />
+        </Suspense>
+      </div>
+    </Turn>
   );
 }
 
 async function Close() {
   const { businessName, closesOn } = await requireActor("/app/settings/close");
   const everything = (
-    <Link href="/app/settings/everything" className="font-semibold text-brand underline">
+    <Link href="/app/settings/everything" className="link font-semibold">
       โหลดข้อมูลทั้งหมด
     </Link>
   );
   if (closesOn) {
     // The frame of the page says when, and has the button that takes it back.
-    return <p className="rounded-card bg-card px-4 py-5">ปิดบัญชีแล้ว ก่อนถึงวันลบยัง{everything}ได้</p>;
+    return <p className="slip">ปิดบัญชีแล้ว ก่อนถึงวันลบยัง{everything}ได้</p>;
   }
   return (
-    <div className="space-y-5 rounded-card bg-card px-4 py-5">
+    <div className="space-y-5 slip">
       <div>
         <h2 className="font-bold">สิ่งที่จะถูกลบ</h2>
         <ul className="mt-1 list-disc space-y-1 pl-5">

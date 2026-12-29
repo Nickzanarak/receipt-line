@@ -10,8 +10,8 @@ import { Notice } from "@/components/notice";
 export default function AppLayout({ children }: { children: ReactNode }) {
   return (
     <div className="lg:flex">
-      <header className="fixed inset-x-0 bottom-0 z-10 bg-card pb-[env(safe-area-inset-bottom)] lg:sticky lg:top-0 lg:h-dvh lg:w-52 lg:shrink-0 lg:rounded-r-3xl">
-        <p className="hidden px-5 pt-6 pb-4 text-lg font-bold break-words text-brand lg:block">
+      <header className="fixed inset-x-0 bottom-0 z-10 border-t-[1.5px] border-ink bg-paper pb-[env(safe-area-inset-bottom)] lg:sticky lg:top-0 lg:h-dvh lg:w-56 lg:shrink-0 lg:border-t-0 lg:border-r-[1.5px]" style={{ viewTransitionName: "app-frame" }}>
+        <p className="hidden px-5 pt-6 pb-4 text-xl leading-snug font-bold break-words lg:block">
           <Suspense>
             <BusinessName />
           </Suspense>
@@ -22,7 +22,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           </Suspense>
         </nav>
       </header>
-      <main className="mx-auto w-full max-w-6xl min-w-0 flex-1 px-3 pt-4 pb-24 lg:px-7 lg:pt-6 lg:pb-10">
+      <main className="mx-auto w-full max-w-6xl min-w-0 flex-1 overflow-x-clip px-4 pt-4 pb-28 lg:px-10 lg:pt-7 lg:pb-12">
         <Suspense>
           <MayNotAdd />
         </Suspense>
@@ -48,7 +48,7 @@ async function MayNotAdd() {
       {actor.closesOn ? (
         <KeepButton />
       ) : (
-        <a href="/contact" className="ml-1 font-semibold underline">
+        <a href="/contact" className="ml-1 font-semibold underline underline-offset-4">
           ติดต่อเรา
         </a>
       )}

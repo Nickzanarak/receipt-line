@@ -2,6 +2,8 @@ import { Suspense } from "react";
 import { PartButton } from "@/app/app/settings/everything/part-button";
 import { requireActor } from "@/auth/current";
 import { BackLink } from "@/components/back-link";
+import { Loading } from "@/components/pen";
+import { Turn } from "@/components/turn";
 import { getDb } from "@/db/client";
 import { withScope } from "@/db/scope";
 import { partsOf } from "@/export/everything-zip";
@@ -10,13 +12,15 @@ export const metadata = { title: "โหลดข้อมูลทั้งห�
 
 export default function EverythingPage() {
   return (
-    <div className="max-w-xl">
-      <BackLink href="/app/settings">ตั้งค่า</BackLink>
-      <h1 className="mb-3 text-2xl font-bold">โหลดข้อมูลทั้งหมด</h1>
-      <Suspense fallback={<p role="status">กำลังโหลด…</p>}>
-        <Everything />
-      </Suspense>
-    </div>
+    <Turn>
+      <div className="max-w-xl">
+        <BackLink href="/app/settings">ตั้งค่า</BackLink>
+        <h1 className="mb-3 text-4xl leading-snug font-bold">โหลดข้อมูลทั้งหมด</h1>
+        <Suspense fallback={<Loading />}>
+          <Everything />
+        </Suspense>
+      </div>
+    </Turn>
   );
 }
 
@@ -25,10 +29,10 @@ const megabytes = (bytes: number) => `${Math.max(1, Math.round(bytes / 1024 / 10
 async function Everything() {
   const { userId, businessId } = await requireActor("/app/settings/everything");
   const { entries, bills, parts } = await withScope(getDb(), { userId }, (tx) => partsOf(tx, businessId));
-  if (entries === 0) return <p className="rounded-card bg-card px-5 py-6">ยังไม่มีรายการให้โหลด</p>;
+  if (entries === 0) return <p className="slip">ยังไม่มีรายการให้โหลด</p>;
   const isWhole = parts.length === 1;
   return (
-    <div className="rounded-card bg-card px-4 py-5">
+    <div className="slip">
       <p>
         ได้ไฟล์ ZIP ที่มีรายการทั้งหมด {entries.toLocaleString("en")} รายการเป็น Excel และรูปบิล{" "}
         {bills.toLocaleString("en")} ไฟล์ รวมรายการในถังขยะด้วย

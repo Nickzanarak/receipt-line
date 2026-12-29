@@ -5,7 +5,7 @@ import { NAME, site } from "@/site/site";
 
 export const metadata = { title: "นโยบายข้อมูลส่วนบุคคล", description: `${NAME} เก็บข้อมูลอะไร ใช้ทำอะไร ส่งให้ใคร และเก็บไว้นานแค่ไหน` };
 
-const LINK = "font-semibold text-brand underline";
+const LINK = "link font-semibold";
 
 // Every sentence here is a promise. Change the code and this text together.
 export default function PrivacyPage() {

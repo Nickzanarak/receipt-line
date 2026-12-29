@@ -23,24 +23,23 @@ function contrast(a: string, b: string): number {
 
 test.each([
   ["ink", "paper"],
-  ["ink", "card"],
+  ["ink", "tray"],
   ["quiet", "paper"],
-  ["quiet", "card"],
+  ["quiet", "tray"],
   ["brand", "paper"],
-  ["brand", "card"],
-  ["card", "brand"],
-  ["income", "card"],
+  ["brand", "tray"],
+  ["paper", "brand"],
+  ["paper", "ink"],
+  ["paper", "problem"],
   ["income", "paper"],
-  ["expense", "card"],
   ["expense", "paper"],
-  ["check", "check-paper"],
-  ["check", "card"],
-  ["problem", "card"],
-  ["problem", "check-paper"],
+  ["check", "paper"],
+  ["check", "tray"],
+  ["problem", "paper"],
 ])("text in %s is easy to read on %s", (text, background) => {
   expect(contrast(colour(text), colour(background))).toBeGreaterThanOrEqual(4.5);
 });
 
 test("the edge of a field is easy to see", () => {
-  expect(contrast(colour("field"), colour("card"))).toBeGreaterThanOrEqual(3);
+  expect(contrast(colour("field"), colour("paper"))).toBeGreaterThanOrEqual(3);
 });

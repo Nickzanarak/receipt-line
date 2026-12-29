@@ -10,6 +10,8 @@ import { requireActor } from "@/auth/current";
 import { DownloadIcon, SearchIcon } from "@/components/icons";
 import { MonthSteps } from "@/components/month-steps";
 import { Notice } from "@/components/notice";
+import { Loading } from "@/components/pen";
+import { Turn } from "@/components/turn";
 import { getDb } from "@/db/client";
 import { withScope } from "@/db/scope";
 import { type Category, categoriesOf } from "@/entries/categories";
@@ -35,18 +37,18 @@ export const metadata = { title: "รายการ" };
 
 export default function EntriesPage({ searchParams }: PageProps<"/app/entries">) {
   return (
-    <Suspense
-      fallback={
-        <>
-          <h1 className="text-2xl font-bold">รายการ</h1>
-          <p role="status" className="mt-4">
-            กำลังโหลด…
-          </p>
-        </>
-      }
-    >
-      <Entries searchParams={searchParams} />
-    </Suspense>
+    <Turn>
+      <Suspense
+        fallback={
+          <>
+            <h1 className="text-3xl leading-snug font-bold whitespace-nowrap sm:text-4xl">รายการ</h1>
+            <Loading className="mt-4" />
+          </>
+        }
+      >
+        <Entries searchParams={searchParams} />
+      </Suspense>
+    </Turn>
   );
 }
 
@@ -81,14 +83,14 @@ async function Entries({ searchParams }: Pick<PageProps<"/app/entries">, "search
 
   return (
     <>
-      <div className="flex items-center justify-between gap-4 lg:justify-start">
-        <h1 className="text-2xl font-bold">รายการ</h1>
+      <div className="flex items-center justify-between gap-2 lg:justify-start lg:gap-4">
+        <h1 className="text-3xl leading-snug font-bold whitespace-nowrap sm:text-4xl">รายการ</h1>
         {month !== "all" && <MonthSteps month={month} linkTo={(other) => filterLink(filter, { month: other })} />}
       </div>
       {added && !added.deleted && (
-        <p role="status" className="mt-2 flex items-center justify-between gap-3 rounded-card rounded-bl-md bg-card px-4 py-1">
-          <span className="min-w-0 break-words">บันทึก “{added.vendorName ?? added.description}” แล้ว</span>
-          <Link href="/app/entries/new#typed" className="flex min-h-11 shrink-0 items-center px-2 font-bold text-brand underline">
+        <p role="status" className="mt-2 flex items-center justify-between gap-3 border-y-[1.5px] border-brand py-1">
+          <span className="min-w-0 animate-write font-pen text-lg break-words text-brand">บันทึก “{added.vendorName ?? added.description}” แล้ว</span>
+          <Link href="/app/entries/new#typed" className="link flex min-h-11 shrink-0 items-center px-2 font-bold">
             เพิ่มอีก
           </Link>
         </p>
@@ -133,7 +135,7 @@ async function Entries({ searchParams }: Pick<PageProps<"/app/entries">, "search
         <Nothing filter={filter} isNarrow={isNarrow} newest={months.at(0)} />
       ) : (
         <>
-          <dl className="mx-1.5 mt-4 flex flex-wrap gap-x-5 gap-y-1">
+          <dl className="mt-5 flex flex-wrap gap-x-5 gap-y-1">
             <div className="basis-full sm:basis-auto">
               <dt className="sr-only">จำนวน</dt>
               <dd>{found.count.toLocaleString("en")} รายการ</dd>
@@ -143,10 +145,10 @@ async function Entries({ searchParams }: Pick<PageProps<"/app/entries">, "search
           </dl>
           <Link
             href={`/app/entries/download?month=${month}`}
-            className="mx-1.5 inline-flex min-h-11 items-center gap-1.5 font-semibold text-brand underline"
+            className="group inline-flex min-h-11 items-center gap-1.5 font-semibold text-brand"
           >
-            <DownloadIcon className="size-5" />
-            โหลดเป็น Excel
+            <DownloadIcon className="size-5 transition-[translate] duration-300 ease-settle group-hover:translate-y-0.5" />
+            <span className="link">โหลดเป็น Excel</span>
           </Link>
           <Days {...found} withYear={month === "all"} back={back} />
           <More filter={filter} count={found.count} />
@@ -156,7 +158,7 @@ async function Entries({ searchParams }: Pick<PageProps<"/app/entries">, "search
   );
 }
 
-const FIELD = "min-h-12 w-full min-w-0 rounded-control border border-field bg-card px-3 text-base placeholder:text-quiet";
+const FIELD = "min-h-12 w-full min-w-0 rounded-control border border-field bg-paper px-3 text-base transition-[border-color,box-shadow] duration-200 placeholder:text-quiet focus:border-brand focus:shadow-[inset_0_-3px_0_var(--color-brand)]";
 
 function Search({
   filter,
@@ -246,7 +248,7 @@ function Chips({ filter, toCheck, unpaid }: { filter: ListFilter; toCheck?: numb
           <Link
             href={filterLink(filter, change)}
             aria-current={on ? "true" : undefined}
-            className="flex min-h-11 items-center rounded-full bg-card px-4 aria-[current=true]:bg-brand aria-[current=true]:font-semibold aria-[current=true]:text-white"
+            className="flex min-h-11 items-center rounded-control border-[1.5px] border-line px-4 transition-[color,background-color,border-color,scale] duration-200 hover:border-ink active:scale-95 aria-[current=true]:border-ink aria-[current=true]:bg-ink aria-[current=true]:font-semibold aria-[current=true]:text-paper"
           >
             {label}
           </Link>
@@ -274,19 +276,19 @@ function Days({ entries, count, withYear, back }: DaysProps) {
   const days = Map.groupBy(entries, (entry) => entry.docDate);
   const last = entries.at(-1)?.docDate;
   return (
-    <div className="mt-3 gap-4 lg:columns-2">
+    <div className="mt-3 gap-10 lg:columns-2">
       {[...days].map(([date, ofDay]) => {
         // The rest of the last day may be on the next page.
         const isWhole = date !== last || entries.length === count;
         return (
-          <section key={date} className="mb-4 break-inside-avoid">
-            <h2 className="mx-1.5 mb-1.5 flex justify-between gap-3 text-[0.9375rem] font-semibold text-quiet">
+          <section key={date} className="mb-6 break-inside-avoid">
+            <h2 className="mb-1.5 flex justify-between gap-3 text-[0.9375rem] font-semibold text-quiet">
               <span>{formatThaiDay(date, { year: withYear })}</span>
               {isWhole && <span className="tabular-nums">{sumOfDay(ofDay)}</span>}
             </h2>
-            <ul className="divide-y divide-line overflow-hidden rounded-card bg-card">
+            <ul className="divide-y divide-line border-y-[1.5px] border-ink">
               {ofDay.map((entry) => (
-                <EntryRow key={entry.id} entry={entry} back={back} />
+                <EntryRow key={entry.id} entry={entry} back={back} place={entries.indexOf(entry)} />
               ))}
             </ul>
           </section>
@@ -316,14 +318,14 @@ function More({ filter, count }: { filter: ListFilter; count: number }) {
     <Link
       href={filterLink(filter, { most: filter.most + STEP })}
       scroll={false}
-      className="mx-auto mt-1 flex min-h-12 max-w-xs items-center justify-center rounded-control bg-card font-semibold text-brand"
+      className="mx-auto btn btn-line mt-3 max-w-xs"
     >
       แสดงเพิ่ม
     </Link>
   );
 }
 
-const WAY_OUT = "flex min-h-11 items-center font-semibold text-brand underline";
+const WAY_OUT = "flex min-h-11 items-center font-semibold text-brand underline underline-offset-4";
 
 function Nothing({
   filter,
@@ -336,7 +338,7 @@ function Nothing({
 }) {
   const cleared = { words: "", direction: null, categoryId: null, status: null };
   return (
-    <div className="mt-4 rounded-card bg-card px-5 py-6">
+    <div className="mt-4 slip">
       {isNarrow ? (
         <>
           <p>ไม่พบรายการที่ตรงกับที่เลือก</p>

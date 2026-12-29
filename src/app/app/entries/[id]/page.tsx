@@ -8,6 +8,8 @@ import { filterLink, readBack } from "@/app/app/entries/filters";
 import { requireActor } from "@/auth/current";
 import { BackLink } from "@/components/back-link";
 import { Notice } from "@/components/notice";
+import { Loading } from "@/components/pen";
+import { Turn } from "@/components/turn";
 import { getDb } from "@/db/client";
 import { withScope } from "@/db/scope";
 import { gapOf } from "@/entries/apply-change";
@@ -23,16 +25,18 @@ type Props = PageProps<"/app/entries/[id]">;
 
 export default function EntryPage(props: Props) {
   return (
-    <Suspense
-      fallback={
-        <>
-          <h1 className="sr-only">ดูและแก้รายการ</h1>
-          <p role="status">กำลังโหลด…</p>
-        </>
-      }
-    >
-      <Entry {...props} />
-    </Suspense>
+    <Turn>
+      <Suspense
+        fallback={
+          <>
+            <h1 className="sr-only">ดูและแก้รายการ</h1>
+            <Loading />
+          </>
+        }
+      >
+        <Entry {...props} />
+      </Suspense>
+    </Turn>
   );
 }
 
@@ -49,7 +53,7 @@ async function Entry({ params, searchParams }: Props) {
   if (!entry) {
     return (
       <Frame title="ไม่พบรายการนี้" up={{ href: "/app/entries", name: "รายการ" }}>
-        <p className="max-w-md rounded-card bg-card px-5 py-6">รายการนี้อาจถูกลบถาวรไปแล้ว</p>
+        <p className="slip max-w-md">รายการนี้อาจถูกลบถาวรไปแล้ว</p>
       </Frame>
     );
   }
@@ -61,12 +65,12 @@ async function Entry({ params, searchParams }: Props) {
   const { checks, others } = checksOf(entry);
   return (
     <Frame title={entry.vendorName ?? entry.description} up={entry.deletedAt ? { href: "/app/trash", name: "ถังขยะ" } : { href: list, name: "รายการ" }}>
-      <div className={`grid items-start gap-4 ${entry.file ? "lg:grid-cols-[minmax(0,1fr)_26rem]" : "max-w-xl"}`}>
+      <div className={`grid items-start gap-x-12 gap-y-6 ${entry.file ? "lg:grid-cols-[minmax(0,1fr)_26rem]" : "max-w-xl"}`}>
         {entry.file && <Bill id={id} isPdf={entry.file.mediaType === "application/pdf"} />}
         {entry.deletedAt ? (
           <Deleted entry={entry} />
         ) : (
-          <div className="min-w-0 rounded-card bg-card px-4 py-5">
+          <div className="slip min-w-0">
             {others.length > 0 && (
               <Notice className="mb-5">
                 {others.map((text) => (
@@ -85,7 +89,7 @@ async function Entry({ params, searchParams }: Props) {
               withTax={entry.hasTaxInvoice}
             />
             <form action={trashFromForm.bind(null, id, back)} className="mt-3">
-              <button type="submit" className="min-h-11 w-full text-problem underline">
+              <button type="submit" className="min-h-11 w-full text-problem underline underline-offset-4">
                 ลบรายการนี้
               </button>
             </form>
@@ -99,7 +103,7 @@ async function Entry({ params, searchParams }: Props) {
 const Frame = ({ title, up, children }: { title: string; up: { href: string; name: string }; children: ReactNode }) => (
   <>
     <BackLink href={up.href}>{up.name}</BackLink>
-    <h1 className="mb-3 text-2xl font-bold break-words">{title}</h1>
+    <h1 className="mb-3 text-3xl leading-snug font-bold break-words">{title}</h1>
     {children}
   </>
 );
@@ -131,7 +135,7 @@ function Bill({ id, isPdf }: { id: string; isPdf: boolean }) {
         <a
           href={address}
           target="_blank"
-          className="flex min-h-12 items-center justify-center rounded-control bg-card font-semibold text-brand"
+          className="btn btn-line"
         >
           เปิด PDF
         </a>
@@ -139,7 +143,7 @@ function Bill({ id, isPdf }: { id: string; isPdf: boolean }) {
           src={address}
           title="บิลที่เป็น PDF"
           loading="lazy"
-          className="mt-3 hidden h-[80dvh] w-full rounded-card bg-card lg:block"
+          className="mt-3 hidden h-[80dvh] w-full border-[1.5px] border-ink lg:block"
         />
       </div>
     );
@@ -149,14 +153,15 @@ function Bill({ id, isPdf }: { id: string; isPdf: boolean }) {
       href={address}
       target="_blank"
       aria-label="เปิดรูปบิลเต็มจอ"
-      className="block min-w-0 overflow-hidden rounded-card bg-card p-2 lg:sticky lg:top-6"
+      className="block min-w-0 px-3 py-2 lg:sticky lg:top-8"
     >
       {/* Only its owner may see it, at an address that ends: nothing for next/image to do. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={address}
         alt="รูปบิล"
-        className="mx-auto h-[33dvh] w-full object-contain lg:h-auto lg:max-h-[85dvh]"
+        style={{ "--tilt": "-1.2deg" }}
+        className="loose shade mx-auto h-[33dvh] w-auto max-w-full animate-drop object-contain lg:h-auto lg:max-h-[80dvh]"
       />
     </a>
   );
@@ -170,7 +175,7 @@ function Deleted({ entry }: { entry: FullEntry }) {
     ["รายละเอียด", entry.description],
   ];
   return (
-    <div className="min-w-0 rounded-card bg-card px-4 py-5">
+    <div className="slip min-w-0">
       <p className="font-semibold">รายการนี้อยู่ในถังขยะ จึงไม่นับในยอดรวม</p>
       <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2">
         {facts.map(([name, value]) => (
@@ -181,7 +186,7 @@ function Deleted({ entry }: { entry: FullEntry }) {
         ))}
       </dl>
       <form action={restoreHere.bind(null, entry.id)} className="mt-5">
-        <button type="submit" className="min-h-12 w-full rounded-control bg-brand font-semibold text-white">
+        <button type="submit" className="btn btn-main w-full">
           กู้คืน
         </button>
       </form>

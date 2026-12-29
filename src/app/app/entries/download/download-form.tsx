@@ -62,7 +62,7 @@ export function DownloadForm({
       <button
         type="submit"
         disabled={pending}
-        className="mt-5 min-h-12 w-full rounded-control bg-brand px-4 font-semibold text-white disabled:opacity-60"
+        className="mt-5 btn btn-main w-full"
       >
         {pending ? "กำลังเตรียมไฟล์…" : "โหลดเป็น Excel"}
       </button>

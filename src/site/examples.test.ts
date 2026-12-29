@@ -1,9 +1,10 @@
 import { expect, test } from "vitest";
+import { DEFAULT_CATEGORIES } from "@/accounts/default-categories";
 import { cardOf } from "@/chat/actions";
 import { menuWord } from "@/chat/menu";
 import { parseChange } from "@/chat/parse-change";
 import { parseNote } from "@/chat/parse-note";
-import { CHANGES, MENU_WORDS, NOTES, SAMPLE_BILL, SAMPLE_LIST } from "@/site/examples";
+import { CHANGES, COFFEE, COFFEE_CHANGED, MENU_WORDS, NOTES, READ_BILLS, READ_ON, SAMPLE_LIST } from "@/site/examples";
 
 // What the website tells people to type has to work.
 
@@ -25,8 +26,24 @@ test.each(MENU_WORDS)("the bot answers %j", ({ type }) => {
   expect(menuWord(type)).not.toBeNull();
 });
 
-test("the card on the front page is one that the bot could send", () => {
-  expect(cardOf(SAMPLE_BILL).kind).toBe("card");
-  expect(SAMPLE_BILL.vat).toBe(Math.round(((SAMPLE_BILL.total ?? 0) * 7) / 107));
-  expect(SAMPLE_LIST.some(({ id }) => id === SAMPLE_BILL.id)).toBe(true);
+test("what is typed on the front page does what the page shows", () => {
+  const note = parseNote("กาแฟ 65");
+  const change = parseChange(COFFEE_CHANGED.type, "2026-12-29");
+  expect(note).toMatchObject({ kind: "items", items: [{ description: COFFEE.description, total: COFFEE.total }] });
+  expect(change).toMatchObject({ kind: "change", change: { total: COFFEE_CHANGED.entry.total } });
+});
+
+test.each(Object.entries(READ_BILLS))("%s has an amount, a date and a category that we know", (_, entry) => {
+  const { total, vat, docDate, category } = entry;
+  expect(cardOf(entry).kind).toBe("card");
+  expect(total).toBeGreaterThan(0);
+  expect(vat ?? 0).toBeLessThanOrEqual(Math.round(((total ?? 0) * 7) / 100));
+  expect(docDate <= READ_ON).toBe(true);
+  expect(DEFAULT_CATEGORIES.expense).toContain(category);
+});
+
+test("the month on the front page is one month, newest first", () => {
+  const dates = SAMPLE_LIST.map(({ entry }) => entry.docDate);
+  expect(new Set(dates.map((date) => date.slice(0, 7))).size).toBe(1);
+  expect(dates).toEqual([...dates].sort().reverse());
 });

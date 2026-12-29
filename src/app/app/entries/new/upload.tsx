@@ -6,6 +6,8 @@ import { useRef, useState } from "react";
 import type { Finished, UploadedEntry } from "@/app/api/uploads/answers";
 import { keepBoth } from "@/app/app/entries/new/actions";
 import { sendFile, type Step } from "@/app/app/entries/new/send-file";
+import { BillIcon } from "@/components/icons";
+import { Stamp } from "@/components/pen";
 
 const MOST_FILES = 10;
 const AT_ONCE = 2;
@@ -13,9 +15,12 @@ const AT_ONCE = 2;
 interface Item {
   id: string;
   file: File;
+  /** The address of the picture in this browser, or null for a PDF. */
+  picture: string | null;
   state: { step: "waiting" } | Step | { step: "done"; result: Finished; kept?: "saving" | "yes" | "failed" };
 }
 const askFirst = (event: BeforeUnloadEvent) => event.preventDefault();
+const pictureOf = (file: File) => (file.type.startsWith("image/") ? URL.createObjectURL(file) : null);
 const isRunning = ({ state }: Item) => state.step !== "done";
 
 /** Sends bills, two at a time, and shows what became of each. */
@@ -53,7 +58,7 @@ export function Upload() {
     const isTooMany = files.length > MOST_FILES;
     setProblem(isTooMany ? `เลือกได้ครั้งละไม่เกิน ${MOST_FILES} ไฟล์ จึงยังไม่ได้ส่ง` : "");
     if (isTooMany) return;
-    const added = files.map((file): Item => ({ id: crypto.randomUUID(), file, state: { step: "waiting" } }));
+    const added = files.map((file): Item => ({ id: crypto.randomUUID(), file, picture: pictureOf(file), state: { step: "waiting" } }));
     setItems((all) => [...added, ...all]);
     send(added);
   }
@@ -74,7 +79,8 @@ export function Upload() {
 
   return (
     <>
-      <label className="flex min-h-14 cursor-pointer items-center justify-center rounded-control bg-brand px-4 text-lg font-semibold text-white has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-income">
+      <label className="btn btn-main group min-h-18 cursor-pointer gap-3 text-xl has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand">
+        <BillIcon className="size-7 transition-[rotate,translate] duration-300 ease-settle group-hover:-translate-y-1 group-hover:-rotate-12" />
         เลือกรูปหรือไฟล์
         <input
           type="file"
@@ -95,10 +101,13 @@ export function Upload() {
         </p>
       )}
       {items.length > 0 && (
-        <ul aria-label="ไฟล์ที่ส่ง" className="mt-4 divide-y divide-line border-t border-line">
+        <ul aria-label="ไฟล์ที่ส่ง" className="mt-5 divide-y divide-line border-y border-line">
           {items.map((item) => (
-            <li key={item.id} className="py-3">
-              <Line item={item} onRetry={() => retry(item)} onKeep={(entryId) => void keep(item, entryId)} />
+            <li key={item.id} className="grid animate-rise grid-cols-[4rem_minmax(0,1fr)] items-center gap-4 py-4">
+              <FilePicture item={item} />
+              <div className="min-w-0">
+                <Line item={item} onRetry={() => retry(item)} onKeep={(entryId) => void keep(item, entryId)} />
+              </div>
             </li>
           ))}
         </ul>
@@ -108,7 +117,33 @@ export function Upload() {
   );
 }
 
-const ACTION = "min-h-11 shrink-0 font-semibold text-brand underline";
+/** The bill itself. The pen goes over it while it is read, and it is stamped when it is done. */
+function FilePicture({ item: { picture, state } }: { item: Item }) {
+  // Not every browser can show every picture, such as those of an iPhone.
+  const [canShow, setCanShow] = useState(picture !== null);
+  const isDone = state.step === "done" && "entry" in state.result && (!state.result.duplicateOf || state.kept === "yes");
+  return (
+    <span aria-hidden="true" className="relative grid h-20 w-16 place-items-center">
+      <span className={`relative grid size-full place-items-center overflow-hidden bg-paper shadow-[0_1px_3px_rgb(0_0_0/0.3),0_5px_10px_rgb(0_0_0/0.16)] transition-[rotate] duration-500 ease-settle ${isDone ? "-rotate-3" : ""}`}>
+        {canShow && picture ? (
+          // It is on this device: nothing for next/image to do.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={picture} alt="" onError={() => setCanShow(false)} className="size-full object-cover" />
+        ) : (
+          <BillIcon className="size-8" />
+        )}
+        {state.step === "reading" && <span className="absolute inset-x-0 top-1/2 h-[3px] animate-scan bg-check shadow-[0_0_0_5px_rgb(184_15_24/0.14)]" />}
+      </span>
+      {isDone && (
+        <span className="absolute -right-3 -bottom-1 bg-paper">
+          <Stamp>จดแล้ว</Stamp>
+        </span>
+      )}
+    </span>
+  );
+}
+
+const ACTION = "link min-h-11 shrink-0 font-semibold";
 
 function Line({ item, onRetry, onKeep }: { item: Item; onRetry: () => void; onKeep: (entryId: string) => void }) {
   const { file, state } = item;
@@ -121,7 +156,10 @@ function Line({ item, onRetry, onKeep }: { item: Item; onRetry: () => void; onKe
           <span className="min-w-0 truncate">{file.name}</span>
           <span className="shrink-0 text-quiet tabular-nums">{words}</span>
         </p>
-        <progress value={percent} max={100} aria-label={file.name} className="mt-1 h-1.5 w-full accent-brand" />
+        <progress value={percent} max={100} aria-label={file.name} className="sr-only" />
+        <span aria-hidden="true" className="mt-2 block h-1 bg-tray">
+          <span style={{ width: `${percent}%` }} className="block h-full bg-check transition-[width] duration-300" />
+        </span>
       </>
     );
   }
@@ -135,7 +173,7 @@ function Line({ item, onRetry, onKeep }: { item: Item; onRetry: () => void; onKe
             {result.problem}
           </p>
           {result.login && (
-            <a href="/login" target="_blank" className="inline-flex min-h-11 items-center font-semibold text-brand underline">
+            <a href="/login" target="_blank" className="link inline-flex min-h-11 items-center font-semibold">
               เข้าสู่ระบบใหม่
             </a>
           )}
@@ -168,7 +206,7 @@ function Line({ item, onRetry, onKeep }: { item: Item; onRetry: () => void; onKe
 const EntryLink = ({ entry, fileName, words }: { entry: UploadedEntry; fileName: string; words: string }) => (
   <Link href={`/app/entries/${entry.id}`} className="flex min-h-11 items-center justify-between gap-3">
     <span className="min-w-0">
-      <span className="block truncate font-semibold underline">{entry.title}</span>
+      <span className="block truncate font-semibold underline underline-offset-4">{entry.title}</span>
       <span className="block truncate text-sm text-quiet">{fileName}</span>
       <span className={`block text-sm ${entry.check ? "font-semibold text-check" : "text-quiet"}`}>
         {words}

@@ -1,11 +1,11 @@
 import sharp from "sharp";
 import { mediaTypeOf, prepareFile } from "@/bill/prepare-file";
 
-/** Twice the size at which the list shows it, for sharp screens. */
-const SIZE = { width: 104, height: 120 };
+/** Large enough for the wall of bills on the overview. The list shows the same picture smaller. */
+const SIZE = { width: 320, height: 400 };
 const MAX_PIXELS = 80_000_000;
 
-/** The middle of a bill as a tiny JPEG. Null when the picture cannot be read. */
+/** The middle of a bill as a small JPEG. Null when the picture cannot be read. */
 export async function smallPicture(bytes: Uint8Array): Promise<Uint8Array | null> {
   try {
     let picture = bytes;

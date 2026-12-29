@@ -5,7 +5,7 @@ import { NAME, site } from "@/site/site";
 
 export const metadata = { title: "ข้อกำหนดการใช้งาน", description: `ข้อตกลงระหว่างคุณกับผู้ให้บริการ ${NAME}` };
 
-const LINK = "font-semibold text-brand underline";
+const LINK = "link font-semibold";
 
 export default function TermsPage() {
   return (

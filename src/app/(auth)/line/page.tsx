@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { logInInsideLine, webLogin } from "@/auth/inside-line";
+import { Loading } from "@/components/pen";
 
 const LIFF_ID = process.env.NEXT_PUBLIC_LIFF_ID;
 const TRIED = "line-login-tried";
@@ -25,7 +26,7 @@ export default function InsideLinePage() {
     logIn().catch(() => setFailed(true));
   }, []);
 
-  if (!failed) return <p role="status">กำลังเข้าสู่ระบบ…</p>;
+  if (!failed) return <Loading>กำลังเข้าสู่ระบบ…</Loading>;
   return (
     <>
       <p role="alert">
@@ -34,7 +35,7 @@ export default function InsideLinePage() {
       <button
         type="button"
         onClick={() => window.location.reload()}
-        className="mt-6 w-full rounded-control bg-brand px-4 py-3 font-semibold text-white"
+        className="btn btn-main mt-6 w-full"
       >
         ลองอีกครั้ง
       </button>

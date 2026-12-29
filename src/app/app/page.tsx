@@ -1,12 +1,16 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { type ReactNode, Suspense } from "react";
-import { EntryRow } from "@/app/app/entries/entry-row";
+import { EntryPaper } from "@/app/app/entries/entry-row";
 import { filterLink, readFilter } from "@/app/app/entries/filters";
 import { requireActor } from "@/auth/current";
 import type { Direction } from "@/bill/check-bill";
+import { Amount } from "@/components/amount";
 import { RightIcon } from "@/components/icons";
 import { MonthSteps } from "@/components/month-steps";
+import { Paper } from "@/components/paper";
+import { Loading } from "@/components/pen";
+import { DEEPER, Turn } from "@/components/turn";
 import { getDb } from "@/db/client";
 import { withScope } from "@/db/scope";
 import { monthsWithEntries, newestEntries } from "@/entries/list-entries";
@@ -17,24 +21,24 @@ import { formatThaiMonthInFull, todayInBangkok } from "@/lib/thai-date";
 
 export const metadata = { title: "ภาพรวม" };
 
-const NEWEST = 5;
-const CARD = "min-w-0 rounded-card bg-card px-4 py-5";
+const NEWEST = 6;
+const CARD = "slip min-w-0";
 const inMonth = (month: string) => (month ? `/app?month=${month}` : "/app");
 
 export default function OverviewPage({ searchParams }: PageProps<"/app">) {
   return (
-    <Suspense
-      fallback={
-        <>
-          <h1 className="text-2xl font-bold">ภาพรวม</h1>
-          <p role="status" className="mt-4">
-            กำลังโหลด…
-          </p>
-        </>
-      }
-    >
-      <Overview searchParams={searchParams} />
-    </Suspense>
+    <Turn>
+      <Suspense
+        fallback={
+          <>
+            <h1 className="text-3xl leading-snug font-bold whitespace-nowrap sm:text-4xl">ภาพรวม</h1>
+            <Loading className="mt-4" />
+          </>
+        }
+      >
+        <Overview searchParams={searchParams} />
+      </Suspense>
+    </Turn>
   );
 }
 
@@ -65,18 +69,18 @@ async function Overview({ searchParams }: Pick<PageProps<"/app">, "searchParams"
   const isEmpty = !months.some((other) => other.month === month);
   return (
     <>
-      <div className="flex items-center justify-between gap-4 lg:justify-start">
-        <h1 className="text-2xl font-bold">ภาพรวม</h1>
+      <div className="flex items-center justify-between gap-2 lg:justify-start lg:gap-4">
+        <h1 className="text-3xl leading-snug font-bold whitespace-nowrap sm:text-4xl">ภาพรวม</h1>
         <MonthSteps month={month} linkTo={inMonth} />
       </div>
-      <div className="mt-2 grid items-start gap-4 lg:grid-cols-2">
-        <div className="grid min-w-0 gap-4">
+      <div className="mt-2 grid items-start gap-x-14 gap-y-6 lg:grid-cols-[1fr_1.1fr]">
+        <div className="grid min-w-0 gap-5">
           <Sums totals={totals} />
           <ToDo totals={totals} checkLink={filterLink(list, { status: "check" })} unpaidLink={filterLink(list, { status: "unpaid" })} />
           {isEmpty && (
             <div className={CARD}>
               <p>เดือนนี้ยังไม่มีรายการ</p>
-              <Link href={inMonth(months[0].month)} className="flex min-h-11 items-center font-semibold text-brand underline">
+              <Link href={inMonth(months[0].month)} className="flex min-h-11 items-center font-semibold text-brand underline underline-offset-4">
                 ดู{formatThaiMonthInFull(months[0].month)}
               </Link>
             </div>
@@ -86,15 +90,15 @@ async function Overview({ searchParams }: Pick<PageProps<"/app">, "searchParams"
         </div>
         {newest.length > 0 && (
           <section className="min-w-0">
-            <h2 className="mx-1.5 mb-1.5 text-lg font-bold">เพิ่มล่าสุด</h2>
-            <ul className="divide-y divide-line overflow-hidden rounded-card bg-card">
-              {newest.map((entry) => (
-                <EntryRow key={entry.id} entry={entry} back={`month=${entry.docDate.slice(0, 7)}`} />
+            <h2 className="mb-4 text-xl font-bold">เพิ่มล่าสุด</h2>
+            <ul className="grid grid-cols-2 gap-x-6 gap-y-7 sm:grid-cols-3">
+              {newest.map((entry, i) => (
+                <EntryPaper key={entry.id} entry={entry} back={`month=${entry.docDate.slice(0, 7)}`} place={i} />
               ))}
             </ul>
             <Link
               href={filterLink(list, {})}
-              className="mt-2 flex min-h-12 items-center justify-center rounded-control font-semibold text-brand underline"
+              className="btn btn-line mt-7"
             >
               ดูรายการทั้งหมด
             </Link>
@@ -105,20 +109,22 @@ async function Overview({ searchParams }: Pick<PageProps<"/app">, "searchParams"
   );
 }
 
-const withSign = (amount: Satang) => formatBaht(amount).replace("-", "−");
-
 function Sums({ totals: { income, expense, net } }: { totals: MonthTotals }) {
   const side = (label: string, amount: Satang, colour: string) => (
     <div className="min-w-0">
       <dt className="text-quiet">{label}</dt>
-      <dd className={`text-lg font-bold break-all tabular-nums ${colour}`}>{formatBaht(amount)}</dd>
+      <dd className={`text-xl font-bold break-all ${colour}`}>
+        <Amount value={amount} />
+      </dd>
     </div>
   );
   return (
-    <dl className={`${CARD} grid grid-cols-2 gap-x-4 gap-y-4`}>
+    <dl className="grid grid-cols-2 gap-x-4 gap-y-3 pb-1">
       <div className="col-span-2">
         <dt className="text-quiet">คงเหลือ (บาท)</dt>
-        <dd className="text-3xl font-bold break-all tabular-nums">{withSign(net)}</dd>
+        <dd className="text-[clamp(2.75rem,5vw,3.75rem)] leading-tight font-bold break-all">
+          <Amount value={net} />
+        </dd>
       </div>
       {side("เงินเข้า", income, "text-income")}
       {side("เงินออก", expense, "text-expense")}
@@ -132,14 +138,14 @@ function ToDo({ totals, checkLink, unpaidLink }: { totals: MonthTotals; checkLin
   if (toCheck + unpaid === 0) return null;
   const line = (href: string, words: ReactNode) => (
     <li>
-      <Link href={href} className="flex min-h-12 items-center justify-between gap-3 font-semibold">
+      <Link href={href} transitionTypes={DEEPER} className="group flex min-h-12 items-center justify-between gap-3 font-pen text-lg">
         {words}
-        <RightIcon className="size-5" />
+        <RightIcon className="size-5 transition-[translate] duration-300 ease-settle group-hover:translate-x-1.5" />
       </Link>
     </li>
   );
   return (
-    <ul className="rounded-card rounded-bl-md bg-check-paper px-4 py-1 text-check">
+    <ul className="circled animate-pop px-5 py-1 text-check">
       {toCheck > 0 && line(checkLink, `ต้องตรวจ ${toCheck.toLocaleString("en")} รายการ`)}
       {unpaid > 0 && line(unpaidLink, `ยังไม่จ่าย ${unpaid.toLocaleString("en")} รายการ ยังไม่นับในยอด`)}
     </ul>
@@ -161,20 +167,20 @@ function Categories({
   const all = parts.reduce((sum, { total }) => sum + total, 0);
   return (
     <section className={CARD}>
-      <h2 className="mb-2 text-lg font-bold">{title}</h2>
+      <h2 className="mb-2 text-xl font-bold">{title}</h2>
       <ul>
-        {parts.map(({ categoryId, name, total }) => (
+        {parts.map(({ categoryId, name, total }, i) => (
           <li key={categoryId}>
-            <Link href={linkTo(categoryId)} prefetch={false} className="block min-h-11 py-2">
+            <Link href={linkTo(categoryId)} prefetch={false} transitionTypes={DEEPER} className="group block min-h-11 py-2">
               <span className="flex justify-between gap-3">
                 <span className="min-w-0 break-words">{name}</span>
                 <span className="shrink-0 font-semibold tabular-nums">{formatBaht(total)}</span>
               </span>
               {/* The amount says the same in words. */}
-              <span aria-hidden="true" className="mt-1.5 block h-2 rounded-full bg-paper">
+              <span aria-hidden="true" className="mt-1.5 block h-2.5 bg-tray">
                 <span
-                  style={{ width: `${(total / all) * 100}%` }}
-                  className={`block h-full min-w-1 rounded-full ${direction === "income" ? "bg-income" : "bg-brand"}`}
+                  style={{ width: `${(total / all) * 100}%`, "--i": i }}
+                  className={`block h-full min-w-1 origin-left animate-grow transition-colors group-hover:bg-check ${direction === "income" ? "bg-income" : "bg-ink"}`}
                 />
               </span>
             </Link>
@@ -187,18 +193,21 @@ function Categories({
 
 const FirstSteps = () => (
   <>
-    <h1 className="text-2xl font-bold">ภาพรวม</h1>
-    <div className={`${CARD} mt-3 max-w-md`}>
-      <h2 className="text-lg font-bold">เริ่มจากบิลใบแรก</h2>
-      <p className="mt-2">
-        ส่งรูปบิลหรือสลิปในแชท LINE หรือพิมพ์ เช่น “กาแฟ 65” แล้วยอดของเดือนจะขึ้นที่หน้านี้
-      </p>
-      <Link
-        href="/app/entries/new"
-        className="mt-5 flex min-h-12 items-center justify-center rounded-control bg-brand px-4 font-semibold text-white"
-      >
-        เพิ่มรายการจากหน้านี้
-      </Link>
+    <h1 className="text-3xl leading-snug font-bold whitespace-nowrap sm:text-4xl">ภาพรวม</h1>
+    <div className="mt-3 grid max-w-3xl items-start gap-x-14 gap-y-6 sm:grid-cols-[1fr_15rem]">
+      <div className={CARD}>
+        <h2 className="text-xl font-bold">เริ่มจากบิลใบแรก</h2>
+        <p className="mt-2">
+          ส่งรูปบิลหรือสลิปในแชท LINE หรือพิมพ์ เช่น “กาแฟ 65” แล้วยอดของเดือนจะขึ้นที่หน้านี้
+        </p>
+        <Link
+          href="/app/entries/new"
+          className="btn btn-main mt-5"
+        >
+          เพิ่มรายการจากหน้านี้
+        </Link>
+      </div>
+      <Paper of="stationery" alt="" className="mx-auto w-44 rotate-3 animate-drop sm:w-full" />
     </div>
   </>
 );

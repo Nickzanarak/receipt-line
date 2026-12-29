@@ -4,6 +4,8 @@ import { Suspense } from "react";
 import { restoreHere } from "@/app/app/entries/[id]/actions";
 import { requireActor } from "@/auth/current";
 import { BackLink } from "@/components/back-link";
+import { Loading, StruckOut } from "@/components/pen";
+import { Turn } from "@/components/turn";
 import { getDb } from "@/db/client";
 import { withScope } from "@/db/scope";
 import { KEEP_DAYS } from "@/entries/allowance";
@@ -19,14 +21,16 @@ const STEP = 200;
 
 export default function TrashPage({ searchParams }: Props) {
   return (
-    <div className="max-w-2xl">
-      <BackLink href="/app/settings">ตั้งค่า</BackLink>
-      <h1 className="text-2xl font-bold">ถังขยะ</h1>
-      <p className="mt-1 mb-3">รายการที่ลบเก็บไว้ {KEEP_DAYS} วัน แล้วลบถาวรพร้อมรูปบิล ไม่นับในยอดรวม</p>
-      <Suspense fallback={<p role="status">กำลังโหลด…</p>}>
-        <Trash searchParams={searchParams} />
-      </Suspense>
-    </div>
+    <Turn>
+      <div className="max-w-2xl">
+        <BackLink href="/app/settings">ตั้งค่า</BackLink>
+        <h1 className="text-4xl leading-snug font-bold">ถังขยะ</h1>
+        <p className="mt-1 mb-3">รายการที่ลบเก็บไว้ {KEEP_DAYS} วัน แล้วลบถาวรพร้อมรูปบิล ไม่นับในยอดรวม</p>
+        <Suspense fallback={<Loading />}>
+          <Trash searchParams={searchParams} />
+        </Suspense>
+      </div>
+    </Turn>
   );
 }
 
@@ -35,10 +39,10 @@ async function Trash({ searchParams }: Pick<Props, "searchParams">) {
   const { userId, businessId } = await requireActor("/app/trash");
   await connection();
   const { entries, isAll } = await withScope(getDb(), { userId }, (tx) => trashOf(tx, businessId, Math.ceil(most)));
-  if (entries.length === 0) return <p className="rounded-card bg-card px-5 py-6">ไม่มีรายการในถังขยะ</p>;
+  if (entries.length === 0) return <p className="slip">ไม่มีรายการในถังขยะ</p>;
   return (
     <>
-      <ul className="divide-y divide-line overflow-hidden rounded-card bg-card">
+      <ul className="divide-y divide-line border-y-[1.5px] border-ink">
         {entries.map((entry) => (
           <Line key={entry.id} entry={entry} />
         ))}
@@ -47,7 +51,7 @@ async function Trash({ searchParams }: Pick<Props, "searchParams">) {
         <Link
           href={`/app/trash?n=${entries.length + STEP}`}
           scroll={false}
-          className="mt-3 flex min-h-12 items-center justify-center rounded-control bg-card font-semibold text-brand"
+          className="mt-3 btn btn-line"
         >
           แสดงรายการที่ลบก่อนหน้านี้
         </Link>
@@ -61,16 +65,16 @@ const Line = ({ entry }: { entry: TrashedEntry }) => {
   const amount = total === null ? "ไม่มียอด" : `${direction === "income" ? "+" : "−"}${formatBaht(total)}`;
   const title = vendorName ?? description;
   return (
-    <li className="flex items-center justify-between gap-3 px-4 py-2">
+    <li className="flex items-center justify-between gap-3 py-2">
       <Link href={`/app/entries/${id}`} prefetch={false} className="min-h-11 min-w-0 flex-1 py-1">
         <span className="block truncate font-semibold underline">{title}</span>
         <span className="block text-sm text-quiet tabular-nums">
-          {amount} วันที่ {formatThaiDate(docDate)}
+          {total === null ? amount : <StruckOut after={350}>{amount}</StruckOut>} วันที่ {formatThaiDate(docDate)}
         </span>
         <span className="block text-sm text-quiet">ลบถาวรในอีก {daysLeft} วัน</span>
       </Link>
       <form action={restoreHere.bind(null, id)}>
-        <button type="submit" aria-label={`กู้คืน ${title}`} className="min-h-11 px-2 font-semibold text-brand underline">
+        <button type="submit" aria-label={`กู้คืน ${title}`} className="link min-h-11 px-2 font-semibold">
           กู้คืน
         </button>
       </form>

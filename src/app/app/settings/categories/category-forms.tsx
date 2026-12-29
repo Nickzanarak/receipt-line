@@ -9,8 +9,8 @@ import type { CategoryInUse } from "@/entries/edit-categories";
 
 const START: CategoryState = { tries: 0 };
 const typedName = ({ tries }: CategoryState, data: FormData) => ({ tries: tries + 1, name: String(data.get("name") ?? "") });
-const MAIN = "min-h-12 shrink-0 rounded-control bg-brand px-4 font-semibold text-white disabled:opacity-60";
-const QUIET = "min-h-11 px-2 font-semibold text-brand underline";
+const MAIN = "btn btn-main shrink-0";
+const QUIET = "link min-h-11 px-2 font-semibold";
 
 export function AddCategory({ direction, label }: { direction: Direction; label: string }) {
   const [state, submit, pending] = useActionState(
@@ -103,7 +103,7 @@ function Rename({ category: { id, name }, onClose, onRemove }: EditProps & { onR
         <button type="button" onClick={onClose} className={QUIET}>
           ยกเลิก
         </button>
-        <button type="button" onClick={onRemove} className="min-h-11 px-2 text-problem underline">
+        <button type="button" onClick={onRemove} className="min-h-11 px-2 text-problem underline underline-offset-4">
           ลบหมวดนี้
         </button>
       </div>
@@ -127,7 +127,7 @@ function Remove({ category: { id, name, count }, onClose }: EditProps) {
         <button
           type="submit"
           disabled={pending}
-          className="min-h-12 rounded-control bg-problem px-4 font-semibold text-white disabled:opacity-60"
+          className="btn bg-problem text-paper"
         >
           ลบหมวด
         </button>

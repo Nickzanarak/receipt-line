@@ -7,9 +7,9 @@ export const startDownload = (address: string) => window.location.assign(address
 
 /** Says that the file is on its way, with a link for when it is not. */
 export const DownloadReady = ({ what, address }: { what: string; address: string }) => (
-  <p role="status" className="mt-3">
+  <p role="status" className="mt-3 animate-rise">
     กำลังโหลด{what} ถ้าไฟล์ไม่ขึ้น{" "}
-    <a href={addressHere(address)} className="font-semibold text-brand underline">
+    <a href={addressHere(address)} className="link font-semibold">
       แตะที่นี่เพื่อโหลดอีกครั้ง
     </a>
   </p>

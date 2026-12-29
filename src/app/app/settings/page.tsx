@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { currentActor } from "@/auth/current";
 import { RightIcon } from "@/components/icons";
+import { DEEPER, Turn } from "@/components/turn";
 import { getDb } from "@/db/client";
 import { withScope } from "@/db/scope";
 import { KEEP_DAYS } from "@/entries/allowance";
@@ -19,12 +20,12 @@ const PAGES = [
 
 const Line = ({ href, title, about }: (typeof PAGES)[number]) => (
   <li>
-    <Link href={href} className="flex min-h-18 items-center justify-between gap-3 px-4 py-3">
+    <Link href={href} transitionTypes={DEEPER} className="group flex min-h-18 items-center justify-between gap-3 py-3">
       <span>
-        <span className="block font-semibold">{title}</span>
+        <span className="block text-lg font-semibold transition-colors group-hover:text-brand">{title}</span>
         <span className="block text-sm text-quiet">{about}</span>
       </span>
-      <RightIcon className="size-5" />
+      <RightIcon className="size-5 transition-[translate] duration-300 ease-settle group-hover:translate-x-1.5" />
     </Link>
   </li>
 );
@@ -38,21 +39,23 @@ async function ForOwner() {
 
 export default function SettingsPage() {
   return (
-    <div className="max-w-xl">
-      <h1 className="mb-3 text-2xl font-bold">ตั้งค่า</h1>
-      <ul className="divide-y divide-line overflow-hidden rounded-card bg-card">
-        <Suspense>
-          <ForOwner />
-        </Suspense>
-        {PAGES.map((page) => (
-          <Line key={page.href} {...page} />
-        ))}
-      </ul>
-      <form action="/api/auth/logout" method="post" className="mt-6">
-        <button type="submit" className="min-h-12 w-full rounded-control bg-card font-semibold text-brand">
-          ออกจากระบบ
-        </button>
-      </form>
-    </div>
+    <Turn>
+      <div className="max-w-xl">
+        <h1 className="mb-3 text-4xl leading-snug font-bold">ตั้งค่า</h1>
+        <ul className="divide-y divide-line border-y-[1.5px] border-ink">
+          <Suspense>
+            <ForOwner />
+          </Suspense>
+          {PAGES.map((page) => (
+            <Line key={page.href} {...page} />
+          ))}
+        </ul>
+        <form action="/api/auth/logout" method="post" className="mt-6">
+          <button type="submit" className="btn btn-line w-full">
+            ออกจากระบบ
+          </button>
+        </form>
+      </div>
+    </Turn>
   );
 }

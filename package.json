@@ -56,7 +56,6 @@
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.4",
     "@electric-sql/pglite-socket": "^0.3.5",
-    "@fontsource/ibm-plex-sans-thai-looped": "^6.0.0",
     "@fontsource/itim": "^5.3.1",
     "@fontsource/mali": "^5.3.1",
     "@fontsource/sarabun": "^5.3.1",

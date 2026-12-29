@@ -46,7 +46,7 @@ export function SignUpForm({ name, businessTypes }: { name: string; businessType
             />
             <span>
               ยอมรับ
-              <a href={href} target="_blank" className="underline">
+              <a href={href} target="_blank" className="link">
                 {label}
               </a>
             </span>

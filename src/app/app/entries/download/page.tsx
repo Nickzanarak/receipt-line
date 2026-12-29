@@ -4,6 +4,8 @@ import { DownloadForm } from "@/app/app/entries/download/download-form";
 import { filterLink, readFilter } from "@/app/app/entries/filters";
 import { requireActor } from "@/auth/current";
 import { BackLink } from "@/components/back-link";
+import { Loading } from "@/components/pen";
+import { Turn } from "@/components/turn";
 import type { DateRange } from "@/entries/entry";
 import { monthRange, RANGES } from "@/export/range";
 import { formatThaiMonthInFull, todayInBangkok } from "@/lib/thai-date";
@@ -14,18 +16,20 @@ type Props = PageProps<"/app/entries/download">;
 
 export default function DownloadPage({ searchParams }: Props) {
   return (
-    <div className="max-w-xl">
-      <Suspense
-        fallback={
-          <>
-            <h1 className="text-2xl font-bold">โหลดเป็น Excel</h1>
-            <p role="status">กำลังโหลด…</p>
-          </>
-        }
-      >
-        <Download searchParams={searchParams} />
-      </Suspense>
-    </div>
+    <Turn>
+      <div className="max-w-xl">
+        <Suspense
+          fallback={
+            <>
+              <h1 className="text-4xl leading-snug font-bold">โหลดเป็น Excel</h1>
+              <Loading />
+            </>
+          }
+        >
+          <Download searchParams={searchParams} />
+        </Suspense>
+      </div>
+    </Turn>
   );
 }
 
@@ -43,9 +47,9 @@ async function Download({ searchParams }: Pick<Props, "searchParams">) {
   return (
     <>
       <BackLink href={filterLink(filter, {})}>รายการ</BackLink>
-      <h1 className="text-2xl font-bold">โหลดเป็น Excel</h1>
+      <h1 className="text-4xl leading-snug font-bold">โหลดเป็น Excel</h1>
       <p className="mt-1 mb-3">ได้ไฟล์เดียว มีหน้ารวมและหน้าของแต่ละเดือน แยกรายรับกับรายจ่าย พร้อมลิงก์เปิดบิลแต่ละใบ</p>
-      <div className="rounded-card bg-card px-4 py-5">
+      <div className="slip">
         <DownloadForm
           // The page stays alive when it is left, and with it the choice for the month before.
           key={month}

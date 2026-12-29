@@ -8,12 +8,11 @@ import { formatThaiDate } from "@/lib/thai-date";
 type Box = messagingApi.FlexBox;
 type Component = messagingApi.FlexComponent;
 
-const INK = "#1F2937";
-const MUTED = "#6B7280";
-const EXPENSE = "#0F766E";
-const INCOME = "#1D4ED8";
-const ALERT = "#92400E";
-const ALERT_BACKGROUND = "#FEF3C7";
+// The colours of the website: a black print, a blue pen and the red pen of whoever checks.
+const INK = "#1B1B1B";
+const MUTED = "#555553";
+const BLUE = "#1F3FA8";
+const RED = "#B80F18";
 const NOT_PAID = {
   expense: "ยังไม่ได้จ่าย จึงยังไม่นับเป็นรายจ่าย",
   income: "ยังไม่ได้รับเงิน จึงยังไม่นับเป็นรายรับ",
@@ -57,7 +56,7 @@ function previewOf({ title, entry }: Card): string {
 }
 
 function entryLines({ title, entry }: Card, webLink: WebLink): Component[] {
-  const accent = entry.direction === "income" ? INCOME : EXPENSE;
+  const accent = entry.direction === "income" ? BLUE : INK;
   const amount = entry.total === null ? "ยังไม่มียอดเงิน" : `฿${formatBaht(entry.total)}`;
   const rows = [
     row(entry.direction === "income" ? "จาก" : "ร้าน", entry.vendorName),
@@ -69,9 +68,9 @@ function entryLines({ title, entry }: Card, webLink: WebLink): Component[] {
   ].filter((line) => line !== null);
   return [
     words(title, { size: "sm", weight: "bold", color: entry.deleted ? MUTED : accent }),
-    words(amount, { size: entry.total === null ? "lg" : "xxl", weight: "bold", color: INK }),
+    words(amount, { size: entry.total === null ? "lg" : "xxl", weight: "bold", color: entry.deleted ? MUTED : accent }),
     ...(entry.description ? [words(entry.description, { size: "sm", color: MUTED })] : []),
-    { type: "separator", margin: "md" },
+    { type: "separator", margin: "md", color: INK },
     { type: "box", layout: "vertical", spacing: "sm", margin: "md", contents: rows },
     ...(entry.doubts.length > 0 && !entry.deleted ? [doubtBox(entry)] : []),
     ...(entry.deleted ? [] : [linkTo(entry, webLink)]),
@@ -99,9 +98,10 @@ function doubtBox(entry: EntryView): Box {
     margin: "lg",
     paddingAll: "md",
     cornerRadius: "md",
-    backgroundColor: ALERT_BACKGROUND,
+    borderWidth: "medium",
+    borderColor: RED,
     contents: entry.doubts.map((doubt) =>
-      words(`⚠ ${doubtText(doubt, entry)}`, { size: "sm", color: ALERT }),
+      words(`⚠ ${doubtText(doubt, entry)}`, { size: "sm", weight: "bold", color: RED }),
     ),
   };
 }
@@ -110,7 +110,7 @@ function linkTo({ id, kind }: EntryView, webLink: WebLink): messagingApi.FlexTex
   // What was typed has no picture.
   const text = kind === null ? "แก้ทุกช่องในเว็บ" : "ดูรูปบิลและแก้ทุกช่องในเว็บ";
   const action = { type: "uri", label: "เปิดในเว็บ", uri: webLink(`/app/entries/${id}`) } as const;
-  return { ...words(text, { size: "sm", color: EXPENSE }), decoration: "underline", margin: "lg", action };
+  return { ...words(text, { size: "sm", color: BLUE }), decoration: "underline", margin: "lg", action };
 }
 
 const words = (
@@ -126,7 +126,7 @@ function footer(buttons: Button[]): Box {
     contents: buttons.map((button) => ({
       type: "button",
       height: "sm",
-      ...(button.main ? { style: "primary", color: EXPENSE } : { style: "secondary" }),
+      ...(button.main ? { style: "primary", color: INK } : { style: "secondary" }),
       action: toAction(button),
     })),
   };

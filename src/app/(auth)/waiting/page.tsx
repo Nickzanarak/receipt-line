@@ -3,14 +3,15 @@ import { isWaiting } from "@/accounts/sign-up";
 import { WaitingForm } from "@/app/(auth)/waiting/waiting-form";
 import { requireNewcomer } from "@/auth/current";
 import { Notice } from "@/components/notice";
+import { Loading } from "@/components/pen";
 import { getDb } from "@/db/client";
 
 export default function WaitingPage() {
   return (
     <>
-      <h1 className="text-2xl font-semibold">ลงชื่อรอคิว</h1>
+      <h1 className="text-4xl leading-snug font-bold">ลงชื่อรอคิว</h1>
       <p className="mt-2 text-quiet">ช่วงแรกเปิดรับจำนวนจำกัด ผู้ที่ลงชื่อไว้จะได้รหัสเชิญตามคิว</p>
-      <Suspense fallback={<p role="status">กำลังโหลด…</p>}>
+      <Suspense fallback={<Loading className="mt-6" />}>
         <Waiting />
       </Suspense>
     </>

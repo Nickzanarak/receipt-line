@@ -8,6 +8,8 @@ import { Upload } from "@/app/app/entries/new/upload";
 import { mayAdd } from "@/auth/actor";
 import { requireActor } from "@/auth/current";
 import { Notice } from "@/components/notice";
+import { Loading } from "@/components/pen";
+import { Turn } from "@/components/turn";
 import { getDb } from "@/db/client";
 import { withScope } from "@/db/scope";
 import { MAX_FILE_MB } from "@/entries/allowance";
@@ -19,12 +21,12 @@ export const metadata = { title: "เพิ่มรายการ" };
 
 export default function NewEntryPage() {
   return (
-    <>
-      <h1 className="mb-3 text-2xl font-bold">เพิ่มรายการ</h1>
-      <Suspense fallback={<p role="status">กำลังโหลด…</p>}>
+    <Turn>
+      <h1 className="mb-3 text-4xl leading-snug font-bold">เพิ่มรายการ</h1>
+      <Suspense fallback={<Loading />}>
         <NewEntry />
       </Suspense>
-    </>
+    </Turn>
   );
 }
 
@@ -39,11 +41,11 @@ async function NewEntry() {
     limits: await billLimits(tx, businessId),
     categories: await categoriesOf(tx, businessId),
   }));
-  const card = "min-w-0 rounded-card bg-card px-4 py-5";
+  const card = "slip min-w-0";
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-2">
+    <div className="grid items-start gap-x-14 gap-y-6 lg:grid-cols-2">
       <section className={card}>
-        <h2 className="text-lg font-bold">ส่งบิลหรือสลิป</h2>
+        <h2 className="text-xl font-bold">ส่งบิลหรือสลิป</h2>
         <p className="mt-1 mb-4 text-quiet">
           รูปหรือ PDF ครั้งละไม่เกิน 10 ไฟล์ ไฟล์ละไม่เกิน {MAX_FILE_MB} MB แล้วระบบอ่านและจดให้ เดือนนี้อ่านได้อีก{" "}
           {Math.max(0, limits.quota - limits.used).toLocaleString("en")} ใบ
@@ -60,7 +62,7 @@ async function NewEntry() {
         <Upload />
       </section>
       <section id="typed" className={`${card} scroll-mt-4`}>
-        <h2 className="mb-4 text-lg font-bold">พิมพ์เอง</h2>
+        <h2 className="mb-4 text-xl font-bold">พิมพ์เอง</h2>
         <TypedForm
           formId={randomUUID()}
           values={blankValues(today)}

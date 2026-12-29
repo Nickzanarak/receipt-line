@@ -3,26 +3,30 @@ import { Suspense } from "react";
 import { dayOf, forOwner } from "@/app/app/owner/for-owner";
 import { Code, ForgetForm, GiveCode } from "@/app/app/owner/owner-forms";
 import { BackLink } from "@/components/back-link";
+import { Loading } from "@/components/pen";
+import { Turn } from "@/components/turn";
 import { openInvites } from "@/service/owner";
 
 export const metadata = { title: "รหัสเชิญ" };
 
 export default function InvitesPage() {
   return (
-    <Suspense
-      fallback={
-        <>
-          <h1 className="sr-only">รหัสเชิญ</h1>
-          <p role="status">กำลังโหลด…</p>
-        </>
-      }
-    >
-      <Invites />
-    </Suspense>
+    <Turn>
+      <Suspense
+        fallback={
+          <>
+            <h1 className="sr-only">รหัสเชิญ</h1>
+            <Loading />
+          </>
+        }
+      >
+        <Invites />
+      </Suspense>
+    </Turn>
   );
 }
 
-const CARD = "min-w-0 rounded-card bg-card px-4 py-5";
+const CARD = "slip min-w-0";
 
 async function Invites() {
   await connection();
@@ -32,10 +36,10 @@ async function Invites() {
   return (
     <>
       <BackLink href="/app/owner">เจ้าของระบบ</BackLink>
-      <h1 className="mb-3 text-2xl font-bold">รหัสเชิญ</h1>
-      <div className="grid items-start gap-4 lg:grid-cols-2">
+      <h1 className="mb-3 text-4xl leading-snug font-bold">รหัสเชิญ</h1>
+      <div className="grid items-start gap-x-14 gap-y-6 lg:grid-cols-2">
         <section className={CARD}>
-          <h2 className="text-lg font-bold">คนที่รอรหัส</h2>
+          <h2 className="text-xl font-bold">คนที่รอรหัส</h2>
           {waiting.length === 0 ? (
             <p className="mt-2">ตอนนี้ไม่มีใครรอ</p>
           ) : (
@@ -56,7 +60,7 @@ async function Invites() {
           )}
         </section>
         <section className={CARD}>
-          <h2 className="text-lg font-bold">รหัสสำหรับใครก็ได้</h2>
+          <h2 className="text-xl font-bold">รหัสสำหรับใครก็ได้</h2>
           <p className="mt-1 mb-3 text-quiet">หนึ่งรหัสสมัครได้หนึ่งครั้ง ใช้แล้วจะหายไปจากหน้านี้</p>
           <GiveCode />
           <ul className="mt-3 divide-y divide-line">

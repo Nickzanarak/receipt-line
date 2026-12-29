@@ -4,13 +4,14 @@ import { SignUpForm } from "@/app/(auth)/sign-up/sign-up-form";
 import { sessionFor } from "@/auth/actor";
 import { requireNewcomer } from "@/auth/current";
 import { LineButton } from "@/components/line-button";
+import { Loading } from "@/components/pen";
 import { getDb } from "@/db/client";
 
 export default function SignUpPage() {
   return (
     <>
-      <h1 className="text-2xl font-semibold">สมัครใช้งาน</h1>
-      <Suspense fallback={<p role="status">กำลังโหลด…</p>}>
+      <h1 className="text-4xl leading-snug font-bold">สมัครใช้งาน</h1>
+      <Suspense fallback={<Loading className="mt-6" />}>
         <SignUp />
       </Suspense>
     </>
@@ -33,7 +34,7 @@ async function SignUp() {
       <SignUpForm name={identity.name ?? ""} businessTypes={BUSINESS_TYPES} />
       <p className="mt-6">
         ยังไม่มีรหัสเชิญ?{" "}
-        <a href="/waiting" className="underline">
+        <a href="/waiting" className="link">
           ลงชื่อรอคิว
         </a>
       </p>

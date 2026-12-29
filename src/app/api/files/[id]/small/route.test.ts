@@ -44,7 +44,7 @@ test("a bill in the list has a small picture that only this browser keeps", asyn
   expect(response.status).toBe(200);
   expect(response.headers.get("cache-control")).toMatch(/^private, max-age=/);
   const { format, width, height } = await sharp(await response.arrayBuffer()).metadata();
-  expect({ format, width, height }).toEqual({ format: "jpeg", width: 104, height: 120 });
+  expect({ format, width, height }).toEqual({ format: "jpeg", width: 320, height: 400 });
 });
 
 test("so has a photo of an iPhone", async () => {
