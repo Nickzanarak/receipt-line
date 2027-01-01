@@ -1,9 +1,10 @@
+import { readFile } from "node:fs/promises";
 import { describe, expect, test } from "vitest";
 import { DOUBT_REASONS } from "@/entries/words";
 import type { Doubt } from "@/bill/check-bill";
 import { FIELD_NAMES } from "@/bill/types";
 import { toMessages } from "@/channels/line/card";
-import type { Answer, Button } from "@/chat/types";
+import type { Answer, Button, Mood } from "@/chat/types";
 import type { EntryView } from "@/entries/entry";
 
 const webLink = (path: string) => `https://web.example${path}`;
@@ -44,6 +45,41 @@ const wordsOf = (answer: Answer): string[] => {
 
 test("plain words stay a plain message", () => {
   expect(messagesFor([{ kind: "text", text: "ได้ครับ" }])).toEqual([{ type: "text", text: "ได้ครับ" }]);
+});
+
+describe("our character", () => {
+  /** The moving pictures on a message. */
+  const picturesOf = (answer: Answer): string[] => {
+    const found: string[] = [];
+    JSON.stringify(messagesFor([answer])[0], (_, value) => {
+      if (value?.type === "image" && value.animated) found.push(new URL(value.url).pathname);
+      return value;
+    });
+    return found;
+  };
+
+  test("shows how it went with an entry", () => {
+    expect(picturesOf(card())).toEqual(["/clip/done.png"]);
+    expect(picturesOf(card({ doubts: [{ field: "total", why: "unclear" }] }))).toEqual(["/clip/check.png"]);
+    expect(picturesOf(card({ total: null, status: "incomplete" }))).toEqual(["/clip/check.png"]);
+    expect(picturesOf(card({ deleted: true, doubts: [{ field: "total", why: "unclear" }] }))).toEqual(["/clip/bin.png"]);
+  });
+
+  test("stands above an answer that asks for it, with the same words", () => {
+    const answer: Answer = { kind: "text", text: "สวัสดี", mood: "hello" };
+    expect(picturesOf(answer)).toEqual(["/clip/hello.png"]);
+    expect(wordsOf(answer)).toEqual(["สวัสดี"]);
+    expect(messagesFor([answer])[0]).toMatchObject({ type: "flex", altText: "สวัสดี" });
+  });
+
+  test("has a picture that LINE can play for every mood", async () => {
+    const moods: Record<Mood, true> = { hello: true, send: true, sum: true, carry: true, done: true, check: true, bin: true };
+    for (const mood of Object.keys(moods)) {
+      const file = await readFile(`public/clip/${mood}.png`);
+      expect(file.byteLength, mood).toBeLessThan(300 * 1024);
+      expect(file.includes("acTL"), `${mood} moves`).toBe(true);
+    }
+  });
 });
 
 describe("a card", () => {

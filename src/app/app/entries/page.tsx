@@ -10,6 +10,7 @@ import { requireActor } from "@/auth/current";
 import { DownloadIcon, SearchIcon } from "@/components/icons";
 import { MonthSteps } from "@/components/month-steps";
 import { Notice } from "@/components/notice";
+import { LiveClip } from "@/components/live-clip";
 import { Loading } from "@/components/pen";
 import { Turn } from "@/components/turn";
 import { getDb } from "@/db/client";
@@ -339,6 +340,7 @@ function Nothing({
   const cleared = { words: "", direction: null, categoryId: null, status: null };
   return (
     <div className="mt-4 slip">
+      <LiveClip pose={isNarrow ? "lost" : newest ? "sleep" : "hello"} className="mb-3 h-32 w-29 animate-pop" />
       {isNarrow ? (
         <>
           <p>ไม่พบรายการที่ตรงกับที่เลือก</p>

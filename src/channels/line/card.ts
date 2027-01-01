@@ -1,9 +1,10 @@
 import type { messagingApi } from "@line/bot-sdk";
-import type { Answer, Button } from "@/chat/types";
+import type { Answer, Button, Mood } from "@/chat/types";
 import type { EntryView } from "@/entries/entry";
 import { doubtText } from "@/entries/words";
 import { formatBaht } from "@/lib/money";
 import { formatThaiDate } from "@/lib/thai-date";
+import { site, TEST_ADDRESS } from "@/site/site";
 
 type Box = messagingApi.FlexBox;
 type Component = messagingApi.FlexComponent;
@@ -13,6 +14,10 @@ const INK = "#1B1B1B";
 const MUTED = "#555553";
 const BLUE = "#1F3FA8";
 const RED = "#B80F18";
+/** The sheets of a bill book, as in the picture of the menu. */
+const SHEETS: Partial<Record<Mood, string>> = { hello: "#FFDF6B", send: "#FFDF6B", sum: "#FFB9C8", carry: "#B9D6F8" };
+/** Of the pictures in public/clip. Phones keep those they have until this changes. */
+const VERSION = 1;
 const NOT_PAID = {
   expense: "ยังไม่ได้จ่าย จึงยังไม่นับเป็นรายจ่าย",
   income: "ยังไม่ได้รับเงิน จึงยังไม่นับเป็นรายรับ",
@@ -29,23 +34,38 @@ export function toMessages(answers: Answer[], webLink: WebLink): messagingApi.Me
     if (answer.kind === "card") {
       return bubble(previewOf(answer), entryLines(answer, webLink), answer.buttons);
     }
-    const { text, buttons = [] } = answer;
-    if (buttons.length === 0) return { type: "text", text };
-    return bubble(text, [{ type: "text", text, wrap: true, size: "md", color: INK }], buttons);
+    const { text, buttons = [], mood } = answer;
+    if (buttons.length === 0 && !mood) return { type: "text", text };
+    return bubble(text, [{ type: "text", text, wrap: true, size: "md", color: INK }], buttons, mood);
   });
 }
 
-function bubble(altText: string, contents: Component[], buttons: Button[]): messagingApi.FlexMessage {
+function bubble(altText: string, contents: Component[], buttons: Button[], mood?: Mood): messagingApi.FlexMessage {
   return {
     type: "flex",
     altText: short(altText, 400),
     contents: {
       type: "bubble",
       size: "mega",
+      ...(mood ? { hero: { type: "box", layout: "vertical", paddingTop: "lg", paddingBottom: "sm", backgroundColor: SHEETS[mood], contents: [character(mood, "140px")] } } : {}),
       body: { type: "box", layout: "vertical", spacing: "sm", contents },
       ...(buttons.length > 0 ? { footer: footer(buttons) } : {}),
     },
   };
+}
+
+/** Our character, moving. LINE gets the picture itself, so it needs an address that everybody can open. */
+const character = (mood: Mood, size: string): messagingApi.FlexImage => ({
+  type: "image",
+  url: `${site.address ?? TEST_ADDRESS}/clip/${mood}.png?v=${VERSION}`,
+  size,
+  aspectRatio: "276:300",
+  animated: true,
+});
+
+function moodOf({ deleted, doubts, total }: EntryView): Mood {
+  if (deleted) return "bin";
+  return doubts.length > 0 || total === null ? "check" : "done";
 }
 
 type Card = Extract<Answer, { kind: "card" }>;
@@ -66,10 +86,23 @@ function entryLines({ title, entry }: Card, webLink: WebLink): Component[] {
     row("เลขที่", entry.docNumber),
     row("สถานะ", entry.paid ? null : NOT_PAID[entry.direction]),
   ].filter((line) => line !== null);
-  return [
+  // Beside the character there is room for a million, but not in large digits.
+  const size = entry.total === null || amount.length > 11 ? "lg" : "xxl";
+  const top: Component[] = [
     words(title, { size: "sm", weight: "bold", color: entry.deleted ? MUTED : accent }),
-    words(amount, { size: entry.total === null ? "lg" : "xxl", weight: "bold", color: entry.deleted ? MUTED : accent }),
+    words(amount, { size, weight: "bold", color: entry.deleted ? MUTED : accent }),
     ...(entry.description ? [words(entry.description, { size: "sm", color: MUTED })] : []),
+  ];
+  return [
+    {
+      type: "box",
+      layout: "horizontal",
+      spacing: "sm",
+      contents: [
+        { type: "box", layout: "vertical", spacing: "sm", justifyContent: "center", contents: top },
+        { ...character(moodOf(entry), "72px"), flex: 0, gravity: "center" },
+      ],
+    },
     { type: "separator", margin: "md", color: INK },
     { type: "box", layout: "vertical", spacing: "sm", margin: "md", contents: rows },
     ...(entry.doubts.length > 0 && !entry.deleted ? [doubtBox(entry)] : []),

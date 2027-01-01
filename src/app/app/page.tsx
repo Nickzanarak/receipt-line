@@ -8,6 +8,7 @@ import type { Direction } from "@/bill/check-bill";
 import { Amount } from "@/components/amount";
 import { RightIcon } from "@/components/icons";
 import { MonthSteps } from "@/components/month-steps";
+import { LiveClip } from "@/components/live-clip";
 import { Paper } from "@/components/paper";
 import { Loading } from "@/components/pen";
 import { DEEPER, Turn } from "@/components/turn";
@@ -79,6 +80,7 @@ async function Overview({ searchParams }: Pick<PageProps<"/app">, "searchParams"
           <ToDo totals={totals} checkLink={filterLink(list, { status: "check" })} unpaidLink={filterLink(list, { status: "unpaid" })} />
           {isEmpty && (
             <div className={CARD}>
+              <LiveClip pose="sleep" className="mb-2 h-28 w-[6.4rem]" />
               <p>เดือนนี้ยังไม่มีรายการ</p>
               <Link href={inMonth(months[0].month)} className="flex min-h-11 items-center font-semibold text-brand underline underline-offset-4">
                 ดู{formatThaiMonthInFull(months[0].month)}
@@ -145,10 +147,13 @@ function ToDo({ totals, checkLink, unpaidLink }: { totals: MonthTotals; checkLin
     </li>
   );
   return (
-    <ul className="circled animate-pop px-5 py-1 text-check">
-      {toCheck > 0 && line(checkLink, `ต้องตรวจ ${toCheck.toLocaleString("en")} รายการ`)}
-      {unpaid > 0 && line(unpaidLink, `ยังไม่จ่าย ${unpaid.toLocaleString("en")} รายการ ยังไม่นับในยอด`)}
-    </ul>
+    <div className="flex items-end gap-2">
+      <LiveClip pose="check" className="h-24 w-22 shrink-0 animate-pop" />
+      <ul className="circled min-w-0 flex-1 animate-pop px-5 py-1 text-check">
+        {toCheck > 0 && line(checkLink, `ต้องตรวจ ${toCheck.toLocaleString("en")} รายการ`)}
+        {unpaid > 0 && line(unpaidLink, `ยังไม่จ่าย ${unpaid.toLocaleString("en")} รายการ ยังไม่นับในยอด`)}
+      </ul>
+    </div>
   );
 }
 
@@ -207,7 +212,10 @@ const FirstSteps = () => (
           เพิ่มรายการจากหน้านี้
         </Link>
       </div>
-      <Paper of="stationery" alt="" className="mx-auto w-44 rotate-3 animate-drop sm:w-full" />
+      <div className="relative mx-auto w-44 sm:w-full">
+        <Paper of="stationery" alt="" className="w-full rotate-3 animate-drop" />
+        <LiveClip pose="hello" style={{ "--after": "600ms" }} className="absolute -bottom-4 -left-16 h-40 w-36 animate-pop" />
+      </div>
     </div>
   </>
 );

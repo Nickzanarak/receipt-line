@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Grab } from "@/components/grab";
+import { LiveClip } from "@/components/live-clip";
 import { type BillName, Paper, sizeOf } from "@/components/paper";
 import { type Box, Loop } from "@/components/pen";
 import { formatBaht } from "@/lib/money";
@@ -99,6 +100,7 @@ export function Reading() {
         </div>
       </div>
       <div className="min-w-0 max-w-md [grid-area:list]">
+        <Reader key={`reader ${now}`} doneAfter={at(marks.length) + 700} />
         <dl key={now} className="border-y-[1.5px] border-ink text-lg">
           {rows.map(({ label, value, after, bold }) => (
             <div key={label} className="grid grid-cols-[5.5rem_1fr] border-b border-line py-1.5 last:border-0">
@@ -114,6 +116,23 @@ export function Reading() {
         </p>
       </div>
     </>
+  );
+}
+
+/** Our character stands on the list and writes, until it has everything. */
+function Reader({ doneAfter }: { doneAfter: number }) {
+  const [isDone, setIsDone] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setIsDone(true), doneAfter);
+    return () => clearTimeout(timer);
+  }, [doneAfter]);
+  return (
+    <div className="flex items-end gap-3">
+      <LiveClip pose={isDone ? "done" : "read"} className="-mb-1 h-28 w-[6.4rem]" />
+      <p key={String(isDone)} aria-hidden="true" className="animate-write pb-5 font-pen text-xl text-check">
+        {isDone ? "จดให้แล้ว" : "ขออ่านแป๊บ…"}
+      </p>
+    </div>
   );
 }
 

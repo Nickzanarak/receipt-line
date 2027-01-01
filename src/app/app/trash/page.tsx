@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { restoreHere } from "@/app/app/entries/[id]/actions";
 import { requireActor } from "@/auth/current";
 import { BackLink } from "@/components/back-link";
+import { LiveClip } from "@/components/live-clip";
 import { Loading, StruckOut } from "@/components/pen";
 import { Turn } from "@/components/turn";
 import { getDb } from "@/db/client";
@@ -39,7 +40,12 @@ async function Trash({ searchParams }: Pick<Props, "searchParams">) {
   const { userId, businessId } = await requireActor("/app/trash");
   await connection();
   const { entries, isAll } = await withScope(getDb(), { userId }, (tx) => trashOf(tx, businessId, Math.ceil(most)));
-  if (entries.length === 0) return <p className="slip">ไม่มีรายการในถังขยะ</p>;
+  if (entries.length === 0) return (
+      <div className="slip flex items-end gap-5">
+        <LiveClip pose="sleep" className="h-32 w-29 shrink-0 animate-pop" />
+        <p className="pb-4">ไม่มีรายการในถังขยะ</p>
+      </div>
+    );
   return (
     <>
       <ul className="divide-y divide-line border-y-[1.5px] border-ink">

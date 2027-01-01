@@ -7,6 +7,7 @@ import type { Finished, UploadedEntry } from "@/app/api/uploads/answers";
 import { keepBoth } from "@/app/app/entries/new/actions";
 import { sendFile, type Step } from "@/app/app/entries/new/send-file";
 import { BillIcon } from "@/components/icons";
+import { LiveClip } from "@/components/live-clip";
 import { Stamp } from "@/components/pen";
 
 const MOST_FILES = 10;
@@ -31,6 +32,7 @@ export function Upload() {
   const queue = useRef<Item[]>([]);
   const lanes = useRef(0);
   const running = items.some(isRunning);
+  const hasProblem = items.some(({ state }) => state.step === "done" && "problem" in state.result);
 
   const show = (id: string, state: Item["state"]) =>
     setItems((all) => all.map((item) => (item.id === id ? { ...item, state } : item)));
@@ -100,8 +102,9 @@ export function Upload() {
           {problem}
         </p>
       )}
+      {items.length > 0 && <LiveClip pose={running ? "read" : hasProblem ? "lost" : "done"} className="-mb-1 mt-5 h-24 w-22 animate-pop" />}
       {items.length > 0 && (
-        <ul aria-label="ไฟล์ที่ส่ง" className="mt-5 divide-y divide-line border-y border-line">
+        <ul aria-label="ไฟล์ที่ส่ง" className="divide-y divide-line border-y border-line">
           {items.map((item) => (
             <li key={item.id} className="grid animate-rise grid-cols-[4rem_minmax(0,1fr)] items-center gap-4 py-4">
               <FilePicture item={item} />

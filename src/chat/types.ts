@@ -41,6 +41,9 @@ export type Button = {
   | { url: string }
 );
 
+/** What our character does beside an answer, in an app that can show it. */
+export type Mood = "hello" | "send" | "sum" | "carry" | "done" | "check" | "bin";
+
 export type Answer =
-  | { kind: "text"; text: string; buttons?: Button[] }
+  | { kind: "text"; text: string; buttons?: Button[]; mood?: Mood }
   | { kind: "card"; title: string; entry: EntryView; buttons: Button[] };

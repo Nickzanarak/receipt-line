@@ -1,12 +1,13 @@
 import type { Actor } from "@/auth/actor";
 import { KEEP_DAYS, MAX_FILE_MB, MAX_PDF_PAGES } from "@/entries/allowance";
 import type { NotSaved } from "@/entries/take-bill";
-import type { Answer, Button } from "@/chat/types";
+import type { Answer, Button, Mood } from "@/chat/types";
 import type { MonthTotals } from "@/entries/month";
 import { formatBaht } from "@/lib/money";
 import { addDays, formatThaiDate, formatThaiMonth, type IsoDate } from "@/lib/thai-date";
 
 const text = (words: string): Answer => ({ kind: "text", text: words });
+const withMood = (mood: Mood, words: string): Answer => ({ kind: "text", text: words, mood });
 
 /** What we say when there is nothing to fill in. */
 export const SAY = {
@@ -30,7 +31,8 @@ export const SAY = {
   ),
   whichEntry: text("จะแก้หรือลบรายการไหน\nกดค้างที่การ์ดของรายการนั้น เลือก ตอบกลับการ์ด แล้วพิมพ์อีกครั้ง หรือกดปุ่ม แก้ไข บนการ์ด"),
   notFound: text("ไม่พบรายการนี้ อาจถูกลบถาวรไปแล้ว"),
-  howToSend: text(
+  howToSend: withMood(
+    "send",
     `ถ่ายรูปบิลหรือสลิปแล้วส่งในแชทนี้ได้เลย ส่งหลายรูปพร้อมกันก็ได้\n\n• หนึ่งรูปต่อหนึ่งใบ ให้เห็นยอดเงินชัด\n• รับรูปจากอัลบั้ม สลิปธนาคาร และ PDF ไม่เกิน ${MAX_PDF_PAGES} หน้า\n• ไม่มีบิล พิมพ์เองได้ เช่น กาแฟ 65`,
   ),
   help: text(
@@ -58,18 +60,20 @@ export function refusal({ suspended, closesOn }: Actor, webLink: (path: string) 
 export const welcome = (address: string): Answer => ({
   kind: "text",
   text: "สวัสดี ส่งรูปบิลหรือสลิปมาในแชทนี้ แล้วจะจดรายรับรายจ่ายให้\nเริ่มจากสมัครก่อน ใช้เวลาไม่ถึงนาที",
+  mood: "hello",
   buttons: [{ label: "เริ่มใช้งาน", url: address, main: true }],
 });
 
 export const welcomeBack = (businessName: string): Answer =>
-  text(`สวัสดี ${businessName} พร้อมใช้งานแล้ว\nส่งรูปบิลหรือสลิปมาได้เลย หรือพิมพ์เอง เช่น กาแฟ 65`);
+  withMood("hello", `สวัสดี ${businessName} พร้อมใช้งานแล้ว\nส่งรูปบิลหรือสลิปมาได้เลย หรือพิมพ์เอง เช่น กาแฟ 65`);
 
 /** The month after this day, such as "ม.ค. 2570". */
 export const nextMonthName = (today: IsoDate) =>
   formatThaiMonth(addDays(`${today.slice(0, 7)}-01`, 32).slice(0, 7));
 
 export const quotaText = (quota: number, used: number, nextMonth: string): Answer =>
-  text(
+  withMood(
+    "carry",
     `เดือนนี้อ่านบิลไปแล้ว ${used} จาก ${quota} ใบ เหลือ ${Math.max(0, quota - used)} ใบ\nเริ่มนับใหม่วันที่ 1 ${nextMonth}\nรายการที่พิมพ์เองไม่นับ`,
   );
 
@@ -109,6 +113,7 @@ export function monthText(month: string, totals: MonthTotals, address: string, m
   ];
   return {
     kind: "text",
+    mood: "sum",
     text: lines.filter(Boolean).join("\n"),
     buttons: [{ label: "ดูบนเว็บ", url: address, main: true }, ...more],
   };

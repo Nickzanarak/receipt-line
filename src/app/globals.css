@@ -52,6 +52,7 @@
   --animate-scan: scan 1.5s ease-in-out infinite alternate;
   --animate-scribble: scribble 1.6s ease-in-out infinite;
   --animate-fly: fly 1s cubic-bezier(0.3, 0.7, 0.2, 1) calc(var(--i, 0) * 0.35s + var(--after, 0ms)) backwards;
+  --animate-hop: hop 0.7s var(--ease-settle);
   --animate-toss: toss 0.5s cubic-bezier(0.5, 0, 0.9, 0.5) forwards;
 
   @keyframes rise {
@@ -137,6 +138,16 @@
       translate: var(--dx) var(--dy);
       rotate: var(--spin);
       scale: 3.6;
+    }
+  }
+  @keyframes hop {
+    30% {
+      translate: 0 -24%;
+      scale: 0.94 1.08;
+    }
+    62% {
+      translate: 0 0;
+      scale: 1.1 0.88;
     }
   }
   @keyframes toss {
@@ -267,6 +278,241 @@
   &:is(:hover, :focus-visible) {
     text-decoration-color: transparent;
     background-size: 100% 0.4em;
+  }
+}
+
+/*
+  Our character, src/components/clip.tsx. Its joints are named in the drawing,
+  and turn around points in the drawing's own measure. It is never in front of
+  something that has to be read, and stands still for whom motion is unpleasant.
+*/
+.clip-all {
+  transform-origin: 121px 270px;
+  animation: clip-breathe 1.7s ease-in-out infinite alternate;
+}
+.clip-head {
+  transform-origin: 121px 146px;
+  animation: clip-sway 2.3s ease-in-out infinite alternate;
+}
+.clip-ear-left {
+  transform-origin: 106px 76px;
+  animation: clip-twitch 4.1s ease-in-out infinite;
+}
+.clip-ear-right {
+  transform-origin: 136px 76px;
+  animation: clip-twitch 5.3s ease-in-out 0.9s infinite reverse;
+}
+.clip-eyes {
+  transform-origin: 121px 102px;
+  animation: clip-blink 4.3s infinite;
+}
+.clip-look {
+  translate: var(--look-x, 0) var(--look-y, 0);
+  transition: translate 0.18s ease-out;
+}
+.clip-arm-left {
+  transform-origin: 80px 168px;
+}
+.clip-arm-right {
+  transform-origin: 162px 168px;
+}
+.clip-leg-left {
+  transform-origin: 103px 226px;
+}
+.clip-leg-right {
+  transform-origin: 139px 226px;
+}
+.clip-shadow {
+  transform-origin: 121px 272px;
+}
+[data-clip="hello"] .clip-arm-right {
+  animation: clip-wave 0.42s ease-in-out infinite alternate;
+}
+[data-clip="done"] {
+  .clip-all {
+    animation: clip-jump 1.5s infinite;
+  }
+  .clip-shadow {
+    animation: clip-shadow 1.5s infinite;
+  }
+}
+[data-clip="read"] {
+  .clip-head {
+    animation: clip-nod 0.36s ease-in-out infinite alternate;
+  }
+  .clip-arm-right {
+    animation: clip-jot 0.22s ease-in-out infinite alternate;
+  }
+}
+:is([data-clip="check"], [data-clip="sum"]) .clip-arm-right {
+  animation: clip-jot 0.55s ease-in-out infinite alternate;
+}
+[data-clip="sleep"] .clip-all {
+  animation-duration: 2.8s;
+}
+[data-clip="walk"] {
+  .clip-all {
+    animation: clip-step 0.28s ease-in-out infinite alternate;
+  }
+  .clip-leg-left,
+  .clip-arm-right {
+    animation: clip-stride 0.56s ease-in-out infinite alternate;
+  }
+  .clip-leg-right,
+  .clip-arm-left {
+    animation: clip-stride 0.56s ease-in-out infinite alternate-reverse;
+  }
+}
+@keyframes clip-breathe {
+  to {
+    scale: 1.025 0.975;
+  }
+}
+@keyframes clip-sway {
+  from {
+    rotate: -2.5deg;
+  }
+  to {
+    rotate: 3deg;
+  }
+}
+@keyframes clip-twitch {
+  0%,
+  68%,
+  100% {
+    rotate: 0deg;
+  }
+  74%,
+  86% {
+    rotate: 13deg;
+  }
+  80%,
+  92% {
+    rotate: -7deg;
+  }
+}
+@keyframes clip-blink {
+  0%,
+  44%,
+  48%,
+  93%,
+  100% {
+    scale: 1;
+  }
+  46%,
+  96.5% {
+    scale: 1 0.06;
+  }
+}
+@keyframes clip-wave {
+  from {
+    rotate: -16deg;
+  }
+  to {
+    rotate: 15deg;
+  }
+}
+@keyframes clip-nod {
+  to {
+    rotate: 5deg;
+    translate: 0 3px;
+  }
+}
+@keyframes clip-jot {
+  from {
+    rotate: -7deg;
+  }
+  to {
+    rotate: 8deg;
+  }
+}
+@keyframes clip-jump {
+  0%,
+  55%,
+  100% {
+    translate: 0 0;
+    scale: 1;
+  }
+  8%,
+  46% {
+    scale: 1.07 0.91;
+  }
+  26% {
+    translate: 0 -34px;
+    scale: 0.97 1.05;
+    animation-timing-function: ease-in;
+  }
+}
+@keyframes clip-shadow {
+  0%,
+  46%,
+  100% {
+    scale: 1;
+  }
+  26% {
+    scale: 0.6;
+  }
+}
+@keyframes clip-step {
+  to {
+    translate: 0 -7px;
+    rotate: 2deg;
+  }
+}
+@keyframes clip-stride {
+  from {
+    rotate: -24deg;
+  }
+  to {
+    rotate: 24deg;
+  }
+}
+
+/** It carries a bill along the line at the end of the page, and comes back. */
+.stroll {
+  left: 0.5rem;
+  width: 4.5rem;
+  animation: stroll 34s linear infinite;
+}
+@keyframes stroll {
+  0% {
+    left: -6rem;
+    scale: 1;
+  }
+  48%,
+  50% {
+    left: 100%;
+    scale: 1;
+  }
+  50.01% {
+    left: 100%;
+    scale: -1 1;
+  }
+  98%,
+  100% {
+    left: -6rem;
+    scale: -1 1;
+  }
+}
+
+/** A red line at the top of the page, as long as the part that has been read. */
+@supports (animation-timeline: scroll()) {
+  .read-so-far {
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 60;
+    height: 4px;
+    /* Not there on a page that is too short to scroll. */
+    scale: 0 1;
+    transform-origin: 0 0;
+    background: var(--color-check);
+    animation: read-so-far linear both;
+    animation-timeline: scroll();
+  }
+  @keyframes read-so-far {
+    to {
+      scale: 1;
+    }
   }
 }
 

@@ -1,4 +1,5 @@
 import { Amount } from "@/components/amount";
+import { LiveClip } from "@/components/live-clip";
 import { Paper } from "@/components/paper";
 import { Seen } from "@/components/seen";
 import { formatThaiDate, formatThaiMonthInFull } from "@/lib/thai-date";
@@ -20,7 +21,8 @@ export function SampleMonth() {
   );
   return (
     <Seen>
-      <figure>
+      <figure className="relative">
+        <LiveClip pose="sum" className="absolute -top-4 right-0 hidden h-32 w-29 sm:block" />
         <p className="text-lg font-bold">{formatThaiMonthInFull(SAMPLE_LIST[0].entry.docDate.slice(0, 7))}</p>
         <dl className="mt-2 flex flex-wrap items-end gap-x-9 gap-y-2">
           {amount("คงเหลือ (บาท)", income - expense, "text-4xl")}

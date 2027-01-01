@@ -5,7 +5,7 @@ export const metadata = { title: "ไม่พบหน้านี้" };
 
 export default function NotFound() {
   return (
-    <Sheet>
+    <Sheet pose="lost">
       <NothingHere />
     </Sheet>
   );

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Clip } from "@/components/clip";
 import { Paper } from "@/components/paper";
 import { Seen } from "@/components/seen";
 import { cardOf } from "@/chat/actions";
@@ -50,9 +51,14 @@ function Card({ entry, title, short = false }: { entry: EntryView; title?: strin
   if (card.kind !== "card") return null;
   return (
     <div className="border-[1.5px] border-ink px-4 py-3">
-      <p className="text-sm font-semibold">{card.title}</p>
-      <p className="text-2xl font-bold tabular-nums">฿{formatBaht(entry.total ?? 0)}</p>
-      <p>{entry.vendorName ?? entry.description}</p>
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-sm font-semibold">{card.title}</p>
+          <p className="text-2xl font-bold tabular-nums">฿{formatBaht(entry.total ?? 0)}</p>
+          <p>{entry.vendorName ?? entry.description}</p>
+        </div>
+        <Clip pose="done" className="w-16 shrink-0" />
+      </div>
       {!short && (
         <p className="text-sm text-quiet">
           {formatThaiDate(entry.docDate)}

@@ -1,4 +1,6 @@
 import type { CSSProperties } from "react";
+import { Clip } from "@/components/clip";
+import { Seen } from "@/components/seen";
 
 // What the pen draws. pathLength={1} makes every line as long as the keyframes think it is.
 
@@ -43,10 +45,21 @@ export const StruckOut = ({ children, after = 0 }: { children: string; after?: n
   </s>
 );
 
+/** A heading that the red pen goes under when somebody gets there. */
+export const Heading = ({ children, className = "" }: { children: string; className?: string }) => (
+  <Seen className={className}>
+    <h2 className="text-[clamp(1.9rem,3.4vw,2.6rem)] leading-snug font-bold text-balance">{children}</h2>
+    <svg viewBox="0 0 220 14" aria-hidden="true" style={{ "--after": "250ms" }} className="mt-1 h-3.5 w-44 animate-write overflow-visible fill-none stroke-check stroke-[3.5] [stroke-linecap:round]">
+      <path d="M3 8C34 2 62 12 96 6S160 3 217 7M150 12C172 9 190 10 206 12" />
+    </svg>
+  </Seen>
+);
+
 /** Something is on its way. */
 export const Loading = ({ children = "กำลังโหลด…", className = "" }: { children?: string; className?: string }) => (
   <p role="status" className={`flex items-center gap-3 ${className}`}>
-    <Scribble className="h-7 w-14 text-brand" />
+    <Clip pose="read" className="h-20" />
+    <Scribble className="h-7 w-14 text-check" />
     {children}
   </p>
 );
