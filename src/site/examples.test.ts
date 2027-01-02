@@ -4,7 +4,8 @@ import { cardOf } from "@/chat/actions";
 import { menuWord } from "@/chat/menu";
 import { parseChange } from "@/chat/parse-change";
 import { parseNote } from "@/chat/parse-note";
-import { CHANGES, COFFEE, COFFEE_CHANGED, MENU_WORDS, NOTES, READ_BILLS, READ_ON, SAMPLE_LIST } from "@/site/examples";
+import { takeWhen } from "@/chat/parse-when";
+import { CHANGES, COFFEE, COFFEE_CHANGED, MENU_WORDS, NOTES, READ_BILLS, READ_ON, SAMPLE_LIST, WHENS } from "@/site/examples";
 
 // What the website tells people to type has to work.
 
@@ -20,6 +21,12 @@ test.each(CHANGES)("the bot corrects with %j", ({ type, field }) => {
   const parsed = parseChange(type, "2026-12-28");
   if (parsed.kind !== "change") throw new Error(`it is ${parsed.kind}`);
   expect(Object.keys(parsed.change)).toEqual([field]);
+});
+
+test.each(WHENS)("the bot understands when in %j", ({ type, kind }) => {
+  const when = takeWhen(type, "2027-01-02");
+  expect(when.kind).toBe(kind);
+  expect(parseNote("rest" in when ? when.rest : "")).toMatchObject({ kind: "items" });
 });
 
 test.each(MENU_WORDS)("the bot answers %j", ({ type }) => {

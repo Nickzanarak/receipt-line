@@ -67,6 +67,22 @@ export const startOfDay = (date: IsoDate): Date => new Date(Date.parse(date) - B
 export const addDays = (date: IsoDate, days: number): IsoDate =>
   new Date(Date.parse(date) + days * 86_400_000).toISOString().slice(0, 10);
 
+/** This day of a month, "2026-02", or its last one when it is shorter. */
+export function dayOfMonth(yearAndMonth: string, day: number): IsoDate {
+  const last = Number(addDays(`${addMonths(yearAndMonth, 1)}-01`, -1).slice(8));
+  return `${yearAndMonth}-${String(Math.min(day, last)).padStart(2, "0")}`;
+}
+
+/** The first such day of a month from today on. */
+export function nextDay(day: number, today: IsoDate): IsoDate {
+  const month = today.slice(0, 7);
+  const here = dayOfMonth(month, day);
+  return here >= today ? here : dayOfMonth(addMonths(month, 1), day);
+}
+
+/** Whole days from one day to another, negative when that was before. */
+export const daysBetween = (from: IsoDate, to: IsoDate): number => (Date.parse(to) - Date.parse(from)) / 86_400_000;
+
 /** 1-12, or 0 when the name is unknown. */
 function monthNumber(name: string): number {
   const key = name.replaceAll(".", "").toLowerCase();

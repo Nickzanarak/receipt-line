@@ -1,6 +1,6 @@
 import { and, count, eq, gte, sql } from "drizzle-orm";
 import type { Direction } from "@/bill/check-bill";
-import { auditLog, categories, transactions } from "@/db/schema";
+import { auditLog, categories, monthlyEntries, transactions } from "@/db/schema";
 import type { Tx } from "@/db/scope";
 import { type Category, categoriesOf, OTHER, pickCategory } from "@/entries/categories";
 import type { Who } from "@/entries/entry";
@@ -75,6 +75,10 @@ export async function removeCategory(tx: Tx, { userId, businessId }: Who, id: st
     .set({ categoryId: other.id })
     .where(and(eq(transactions.businessId, businessId), eq(transactions.categoryId, id)))
     .returning({ id: transactions.id });
+  await tx
+    .update(monthlyEntries)
+    .set({ categoryId: other.id })
+    .where(and(eq(monthlyEntries.businessId, businessId), eq(monthlyEntries.categoryId, id)));
   await tx.delete(categories).where(eq(categories.id, id));
   await tx.insert(auditLog).values({
     businessId,

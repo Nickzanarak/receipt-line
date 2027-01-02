@@ -4,6 +4,7 @@
   "regions": ["icn1"],
   "git": { "deploymentEnabled": false },
   "crons": [
-    { "path": "/api/cron/work", "schedule": "0 20 * * *" }
+    { "path": "/api/cron/work", "schedule": "0 20 * * *" },
+    { "path": "/api/cron/remind", "schedule": "0 1 * * *" }
   ]
 }

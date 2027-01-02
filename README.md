@@ -37,7 +37,16 @@ No bill? Just type it:
 | `กาแฟ 65 + แท็กซี่ 200` | Two entries: coffee 65 and taxi 200 |
 | `ขาย เค้ก 90` | Sold a cake, 90 baht, money in |
 | `เมื่อวาน กาแฟ 65` | Coffee, 65 baht, with yesterday's date |
+| `ค่าของ 2400 ครบกำหนด 15/1` | Goods, 2,400 baht, not paid yet, due on 15 January |
+| `ค่าเช่า 8000 ทุกวันที่ 5` | Nothing yet. From now on, rent is written down every month, due on the 5th |
 | `สรุป` | Nothing new. You get this month's totals |
+
+**It also writes to you first, but only when there is something to say:**
+
+- The day before a bill has to be paid, and once more if the day has passed and it is still not paid. The message has a button that says "paid".
+- On the 1st of the month: the totals of the month that just ended, how they compare with the month before, and what cost much more than usual.
+
+It never writes more than once a day, at about 8 in the morning, and you can turn both of these off on the website. The AI does not read the due date from a photo yet, so you type it or choose it yourself.
 
 The buttons at the bottom of the chat explain how to send a bill, show this month's totals, open the website, show how many bills the AI can still read this month, and give help.
 
@@ -53,6 +62,8 @@ The buttons at the bottom of the chat explain how to send a bill, show this mont
 - **Find the entries that need you:** the ones the AI was unsure about, and the bills you have not paid yet.
 - **Search** for a shop, a description or an amount, and filter by month and category.
 - **Correct an entry** while you look at the photo of the bill.
+- **See what is due soon**, and set the day by which a bill has to be paid.
+- **Set up what comes every month**, such as rent, internet and salaries. Three days before each one is due, it is written down for you as "not paid yet".
 - **Upload bills** from a computer, or type an entry in.
 - **Download Excel** for the dates you choose, ready to hand to whoever does your accounts.
 - **Download everything**, with all the photos, in a ZIP file. It is your data.

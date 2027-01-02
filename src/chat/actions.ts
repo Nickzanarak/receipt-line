@@ -13,10 +13,11 @@ export type MenuAction = (typeof FROM_MENU)[number];
 
 export type Action =
   | { do: (typeof ABOUT_ENTRY)[number]; entryId: string }
+  | { do: "end-monthly"; monthlyId: string }
   | { do: MenuAction };
 
 export const actionText = (action: Action) =>
-  "entryId" in action ? `${action.do}:${action.entryId}` : action.do;
+  "entryId" in action ? `${action.do}:${action.entryId}` : "monthlyId" in action ? `${action.do}:${action.monthlyId}` : action.do;
 
 /** Null for anything that no button of ours says. */
 export function readAction(text: string): Action | null {
@@ -24,8 +25,10 @@ export function readAction(text: string): Action | null {
   if (rest.length > 0) return null;
   const menu = FROM_MENU.find((known) => known === name);
   if (menu) return id === undefined ? { do: menu } : null;
+  if (!z.uuid().safeParse(id).success) return null;
+  if (name === "end-monthly") return { do: name, monthlyId: id };
   const known = ABOUT_ENTRY.find((word) => word === name);
-  return known && z.uuid().safeParse(id).success ? { do: known, entryId: id } : null;
+  return known ? { do: known, entryId: id } : null;
 }
 
 /** How a person can name an entry when they type instead of replying to its card. */
@@ -47,11 +50,24 @@ export function cardOf(entry: EntryView, title = titleOf(entry)): Answer {
       : [
           entry.status === "needs_review" && { ...button("confirm", "ถูกต้อง"), main: true },
           !entry.paid && button("paid", entry.direction === "income" ? "ได้เงินแล้ว" : "จ่ายแล้ว"),
+          !entry.paid && !entry.dueDate && { ...button("edit", "ตั้งวันเตือน"), fill: `${edit}ครบกำหนด ` },
           { ...button("edit", "แก้ไข"), fill: edit },
           button("delete", "ลบ"),
         ];
   return { kind: "card", title, entry, buttons: buttons.filter((b) => b !== false) };
 }
+
+/** What has to be paid soon. In place of "แก้ไข" and "ลบ": another day, and where to turn this off. */
+export const reminderCard = (entry: EntryView, title: string, settings: string): Answer => ({
+  kind: "card",
+  title,
+  entry,
+  buttons: [
+    { label: entry.direction === "income" ? "ได้เงินแล้ว" : "จ่ายแล้ว", action: actionText({ do: "paid", entryId: entry.id }), main: true },
+    { label: "เลื่อนวัน", action: actionText({ do: "edit", entryId: entry.id }), fill: `แก้ ${shortName(entry.id)} ครบกำหนด ` },
+    { label: "ตั้งค่าเตือน", url: settings },
+  ],
+});
 
 /** Shows what is saved already. `copy` waits in the trash until the person wants it too. */
 export const duplicateCard = (entry: EntryView, copy: EntryView): Answer => ({

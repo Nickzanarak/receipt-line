@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react";
 import type { Values } from "@/app/app/entries/[id]/entry-values";
+import { Choice } from "@/components/choice";
 import { DateField } from "@/components/date-field";
 import { BOX, FieldBox, Problem, TextField } from "@/components/form";
 import type { Category } from "@/entries/categories";
@@ -24,6 +25,7 @@ export interface EntryFieldsProps {
 /** All fields of an entry. Give it a new key to fill it with other values. */
 export function EntryFields({ values, problems, checks, categories, thisYear, withTax }: EntryFieldsProps) {
   const [direction, setDirection] = useState(values.direction);
+  const [paid, setPaid] = useState(values.paid);
   const categoryId = useId();
   /** The choice on each side, for whoever looks at the other side and comes back. */
   const [chosen, setChosen] = useState<Record<string, string>>({ [values.direction]: values.category });
@@ -95,12 +97,25 @@ export function EntryFields({ values, problems, checks, categories, thisYear, wi
           label={isIncome ? "ได้เงินแล้วหรือยัง" : "จ่ายแล้วหรือยัง"}
           hint="รายการที่ยังไม่จ่ายจะไม่นับในยอดรวม"
           chosen={values.paid}
+          onChoose={setPaid}
           options={[
             ["yes", isIncome ? "ได้เงินแล้ว" : "จ่ายแล้ว"],
             ["no", isIncome ? "ยังไม่ได้เงิน" : "ยังไม่จ่าย"],
           ]}
         />
         <Problem>{problems.paid}</Problem>
+      </div>
+      {/* Hidden and not gone: a day that was set before stays as it is. */}
+      <div hidden={paid === "yes"}>
+        <DateField
+          label={isIncome ? "กำหนดรับเงิน" : "ครบกำหนดจ่าย"}
+          prefix="due"
+          values={values}
+          thisYear={thisYear}
+          problem={problems.dueDate}
+          isOptional
+        />
+        <p className="mt-1 text-sm text-quiet">ถ้าเลือกวันไว้ บอทจะเตือนใน LINE ก่อนถึงวัน 1 วัน</p>
       </div>
       <details open={isTaxOpen} className="border-t border-line pt-2">
         <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-brand underline underline-offset-4">
@@ -119,46 +134,5 @@ export function EntryFields({ values, problems, checks, categories, thisYear, wi
         </div>
       </details>
     </div>
-  );
-}
-
-function Choice({
-  name,
-  label,
-  hint,
-  chosen,
-  options,
-  onChoose,
-}: {
-  name: string;
-  label: string;
-  hint?: string;
-  chosen: string;
-  options: [value: string, label: string][];
-  onChoose?: (value: string) => void;
-}) {
-  return (
-    <fieldset>
-      <legend className="font-medium">{label}</legend>
-      {hint && <p className="text-sm text-quiet">{hint}</p>}
-      <div className="relative mt-1 grid grid-cols-2 gap-1 rounded-control border border-field p-1 before:absolute before:inset-y-1 before:left-1 before:w-[calc(50%-0.375rem)] before:rounded-[0.125rem] before:bg-ink before:transition-[translate] before:duration-350 before:ease-settle has-[label:last-child_:checked]:before:translate-x-[calc(100%+0.25rem)]">
-        {options.map(([value, text]) => (
-          <label
-            key={value}
-            className="relative grid min-h-11 cursor-pointer place-items-center rounded-[0.125rem] transition-colors duration-200 has-checked:font-semibold has-checked:text-paper has-focus-visible:outline-3 has-focus-visible:outline-brand"
-          >
-            <input
-              type="radio"
-              name={name}
-              value={value}
-              defaultChecked={chosen === value}
-              onChange={() => onChoose?.(value)}
-              className="sr-only"
-            />
-            {text}
-          </label>
-        ))}
-      </div>
-    </fieldset>
   );
 }

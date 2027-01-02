@@ -87,6 +87,10 @@ async function main() {
       { name: "settings", path: "/app/settings", userId: shop.userId },
       { name: "categories", path: "/app/settings/categories", userId: shop.userId },
       { name: "business", path: "/app/settings/business", userId: shop.userId },
+      { name: "monthly", path: "/app/settings/monthly", userId: shop.userId },
+      { name: "monthly-empty", path: "/app/settings/monthly", userId: empty.userId },
+      { name: "reminders", path: "/app/settings/reminders", userId: shop.userId },
+      { name: "entry-due", path: `/app/entries/${one.due}`, userId: shop.userId },
       { name: "everything", path: "/app/settings/everything", userId: shop.userId },
       { name: "everything-empty", path: "/app/settings/everything", userId: empty.userId },
       { name: "close", path: "/app/settings/close", userId: shop.userId },
@@ -119,12 +123,13 @@ async function main() {
         await page.goto(SITE + path, { waitUntil: "networkidle" });
         problems.push(...(await problemsOf(page)).map((problem) => `${name} (${size}): ${problem}`));
         problems.push(...(await settle(page)).map((problem) => `${name} (${size}): ${problem}`));
-        await page.screenshot({ path: `${PICTURES}/${name}-${size}.png`, fullPage: /^(site-|entry-|add|home|categories|download|business|everything|close|owner)/.test(name) });
+        await page.screenshot({ path: `${PICTURES}/${name}-${size}.png`, fullPage: /^(site-|entry-|add|home|categories|monthly|reminders|download|business|everything|close|owner)/.test(name) });
       }
       if (size === "phone") {
         problems.push(...(await walkThroughList(page, shop.userId, inChat)));
         problems.push(...(await correctEntry(page, shop.userId, one.tax)));
         problems.push(...(await addEntries(page, shop.userId, bill)));
+        problems.push(...(await setMonthly(page)));
         problems.push(...(await changeCategories(page)));
         problems.push(...(await downloadExcel(page)));
         problems.push(...(await downloadEverything(page)));
@@ -458,6 +463,68 @@ async function goWrong(page: Page, userId: string, entryId: string): Promise<str
   return problems;
 }
 
+/** Sets something up for every month, changes, pauses and ends it, turns a reminder off and sets a day until when. */
+async function setMonthly(page: Page): Promise<string[]> {
+  const problems: string[] = [];
+  const see = async (text: string | RegExp, state: "visible" | "detached" = "visible") => {
+    await page.getByText(text).first().waitFor({ state, timeout: 8000 }).catch(() => problems.push(`monthly: "${text}" is not ${state}`));
+  };
+  await page.goto(`${SITE}/app/settings/monthly`, { waitUntil: "networkidle" });
+  const add = page.getByRole("button", { name: "ตั้งรายการประจำ" });
+  await add.click();
+  await see("ใส่ชื่อรายการ เช่น ค่าเช่า");
+  await page.getByLabel("ชื่อรายการ").fill("ค่าอินเทอร์เน็ต");
+  await page.getByLabel("ยอดต่อเดือน").fill("599");
+  await page.getByLabel("จ่ายทุกวันที่").selectOption("31");
+  await add.click();
+  await see("ตั้งแล้ว");
+  const edit = page.getByRole("button", { name: "แก้ไข ค่าอินเทอร์เน็ต" });
+  await edit.click();
+  const line = page.locator("li", { has: page.getByRole("button", { name: "หยุดชั่วคราว" }) });
+  await line.getByLabel("ยอดต่อเดือน").fill("649");
+  problems.push(...(await problemsOf(page)).map((problem) => `monthly: ${problem}`));
+  await page.screenshot({ path: `${PICTURES}/monthly-open-phone.png`, fullPage: true });
+  await line.getByRole("button", { name: "บันทึก" }).click();
+  await see("649.00");
+  await edit.click();
+  await page.getByRole("button", { name: "หยุดชั่วคราว" }).click();
+  await see(/ทุกสิ้นเดือน หยุดชั่วคราว/);
+  await edit.click();
+  await page.getByRole("button", { name: "ใช้ต่อ" }).click();
+  await see(/ทุกสิ้นเดือน หยุดชั่วคราว/, "detached");
+  await edit.click();
+  await page.getByRole("button", { name: "ยกเลิกรายการนี้" }).click();
+  await page.getByRole("button", { name: "ยกเลิกรายการ", exact: true }).click();
+  await edit.waitFor({ state: "detached", timeout: 8000 }).catch(() => problems.push("monthly: it is still there"));
+
+  await page.goto(`${SITE}/app/settings/reminders`, { waitUntil: "networkidle" });
+  const off = page.getByRole("group", { name: "สรุปปิดเดือน" }).getByText("ปิด", { exact: true });
+  await off.click();
+  await see("ยังไม่ได้บันทึก");
+  await page.getByRole("button", { name: "บันทึก" }).click();
+  await see("บันทึกแล้ว");
+  await page.reload({ waitUntil: "networkidle" });
+  if (!(await page.getByRole("group", { name: "สรุปปิดเดือน" }).getByRole("radio", { name: "ปิด", exact: true }).isChecked())) problems.push("reminders: it is on again");
+
+  await page.goto(`${SITE}/app/entries/new`, { waitUntil: "networkidle" });
+  const due = page.getByRole("group", { name: "ครบกำหนดจ่าย" });
+  if (await due.isVisible()) problems.push("due date: asked for something that is paid");
+  await page.getByLabel("ยอดชำระ").fill("2400");
+  await page.getByLabel("รายละเอียด", { exact: true }).fill("ค่าของล็อตใหม่");
+  await page.getByText("ยังไม่จ่าย", { exact: true }).click();
+  const tomorrow = addDays(todayInBangkok(), 1);
+  await due.getByLabel("วัน", { exact: true }).selectOption(String(Number(tomorrow.slice(8))));
+  await page.getByRole("button", { name: "บันทึก", exact: true }).click();
+  await see("เลือกวัน เดือน และปีให้ครบ");
+  await page.screenshot({ path: `${PICTURES}/add-due-phone.png`, fullPage: true });
+  await due.getByLabel("เดือน").selectOption(String(Number(tomorrow.slice(5, 7))));
+  await due.getByLabel("ปี พ.ศ.").selectOption(tomorrow.slice(0, 4));
+  await page.getByRole("button", { name: "บันทึก", exact: true }).click();
+  await see("บันทึก “ค่าของล็อตใหม่” แล้ว");
+  await see("พรุ่งนี้ครบกำหนดจ่าย");
+  return problems;
+}
+
 /** Adds, renames and removes a category, then takes an entry out of the trash. */
 async function changeCategories(page: Page): Promise<string[]> {
   const problems: string[] = [];
@@ -637,7 +704,14 @@ async function fill(db: Awaited<ReturnType<typeof createTestDb>>) {
   const tax = await add({ ...taxInvoice, status: "needs_review", doubts: [{ field: "docNumber", why: "unclear" }] });
   const asPdf = await add({ ...taxInvoice, fileId: pdf.id });
   const deleted = await add({ ...taxInvoice, description: "ซื้อซ้ำ", deletedAt: new Date() });
-  const one = { typed: typed.id, photo: photo.id, foreign: foreign.id, tax: tax.id, pdf: asPdf.id, deleted: deleted.id };
+  const due = await add({ kind: "invoice", vendorName: "ร้านส่งวัตถุดิบ", description: "ค่าของ", total: 240000, paid: false, dueDate: addDays(today, 1) });
+  await add({ description: "ค่าน้ำ", total: 43000, paid: false, dueDate: addDays(today, -3) });
+  await db.insert(schema.monthlyEntries).values(
+    ([["ค่าเช่าร้าน", "ค่าเช่า", 800000, 5, false], ["เงินเดือนพนักงานประจำร้านและผู้ช่วยในครัวทุกคน", "อื่นๆ", 1234567800, 31, false], ["ค่าที่จอดรถ", "อื่นๆ", 120000, 10, true]] as const).map(
+      ([description, category, total, day, paused]) => ({ businessId, direction: "expense" as const, description, categoryId: categoryId(category) ?? shop.expenseCategoryId, total, day, paused, nextDate: addDays(today, 20), sourceMessageId: description }),
+    ),
+  );
+  const one = { due: due.id, typed: typed.id, photo: photo.id, foreign: foreign.id, tax: tax.id, pdf: asPdf.id, deleted: deleted.id };
 
   // Near the end of the quota of the shop, and of the budget for the AI of this day.
   await db.insert(schema.aiUsage).values(

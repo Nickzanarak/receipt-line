@@ -20,6 +20,7 @@ export function DateField({
   prefix = "",
   values,
   thisYear,
+  isOptional = false,
 }: {
   label: string;
   check?: string;
@@ -29,6 +30,8 @@ export function DateField({
   /** Has "day", "month" and "year", in the Common Era. */
   values: Record<string, string>;
   thisYear: number;
+  /** Whether it can be left open. */
+  isOptional?: boolean;
 }) {
   const id = useId();
   const years = Array.from({ length: YEARS_BACK + 2 }, (_, i) => thisYear + 1 - i);
@@ -44,6 +47,7 @@ export function DateField({
       aria-describedby={`${id}-check ${id}-problem`}
       className={BOX}
     >
+      {isOptional && <option value="">ไม่ระบุ</option>}
       {options.map((option) => (
         <option key={option.value} value={option.value}>
           {option.name}

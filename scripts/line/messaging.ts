@@ -28,13 +28,14 @@ export function createMessaging(channel: { channelId: string; channelSecret: str
   const tokens = new Set<string>();
   const replyTokens = new Map<string, string>();
   const files = new Map<string, Uint8Array>();
-  const pushed = new Map<string, unknown>();
   const richMenus = new Map<string, { menu: unknown; image?: Buffer }>();
   let count = 0;
   const nextId = () => `4${String(Date.now()).slice(-9)}${String(++count).padStart(6, "0")}`;
 
   const state = {
     sent: [] as SentMessage[],
+    /** What was pushed under each retry key. LINE forgets them after a day. */
+    pushed: new Map<string, unknown>(),
     loading: [] as string[],
     /** Set to answer the next calls with these statuses instead. */
     failures: [] as number[],
@@ -195,13 +196,13 @@ export function createMessaging(channel: { channelId: string; channelSecret: str
       case "POST /v2/bot/message/push": {
         const key = String(req.headers["x-line-retry-key"] ?? "");
         if (key && !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(key)) return json(400, { message: "Invalid retry key" });
-        const before = pushed.get(key);
+        const before = state.pushed.get(key);
         if (before) return json(409, { message: "The retry key is already accepted", ...(before as object) });
         const problem = problemWith(input.messages);
         if (problem) return json(400, { message: problem });
         if (state.quotaUsedUp) return json(429, { message: "You have reached your monthly limit." });
         const result = send(input.to, "push", input.messages);
-        if (key) pushed.set(key, result);
+        if (key) state.pushed.set(key, result);
         return json(200, result);
       }
       default:

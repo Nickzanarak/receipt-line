@@ -50,7 +50,9 @@ export async function changeEntry(
   }
   if (chosen.name !== old.name) history.category = { from: old.name, to: chosen.name };
   if (Object.keys(history).length > 0) {
-    await write(tx, who, id, "edit", { ...valuesOf(next), categoryId: chosen.id }, history);
+    // Another day, or not paid after all: then they want to hear of it again.
+    const again = history.dueDate || history.paid ? { reminded: 0 } : {};
+    await write(tx, who, id, "edit", { ...valuesOf(next), ...again, categoryId: chosen.id }, history);
   }
   return shown(tx, id);
 }
@@ -198,6 +200,7 @@ const FIELDS = [
   "total",
   "currency",
   "paid",
+  "dueDate",
   "doubts",
 ] as const satisfies (keyof Changeable)[];
 

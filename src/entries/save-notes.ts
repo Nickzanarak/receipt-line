@@ -17,6 +17,7 @@ export interface NewNote {
   categoryId: string;
   paid: boolean;
   docDate: IsoDate;
+  dueDate?: IsoDate;
 }
 
 /** Makes one entry of each note. A second time, it gives those from the first time. */

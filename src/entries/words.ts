@@ -1,5 +1,6 @@
 import type { Doubt } from "@/bill/check-bill";
 import type { EntryView } from "@/entries/entry";
+import { daysBetween, formatThaiDate, type IsoDate } from "@/lib/thai-date";
 
 const FIELDS: Record<Doubt["field"], string> = {
   total: "ยอดเงิน",
@@ -66,4 +67,14 @@ export function doubtText(
   if (why === "missing" && field === "total") return "อ่านยอดเงินไม่ได้";
   if (why === "missing" && field === "docDate") return "ไม่พบวันที่ ใช้วันที่ส่งบิลไปก่อน";
   return `${FIELDS[field]} ${REASONS[why]}`;
+}
+
+/** How near the day is on which it has to be paid, such as "พรุ่งนี้ครบกำหนดจ่าย". Null when that is settled or not known. */
+export function dueText({ dueDate, paid, direction }: Pick<EntryView, "dueDate" | "paid" | "direction">, today: IsoDate): string | null {
+  if (!dueDate || paid) return null;
+  const what = direction === "income" ? "กำหนดรับเงิน" : "กำหนดจ่าย";
+  const days = daysBetween(today, dueDate);
+  if (days < 0) return `เลย${what}มา ${-days} วัน`;
+  if (days < 2) return `${days === 0 ? "วันนี้" : "พรุ่งนี้"}ครบ${what}`;
+  return `ครบ${what} ${formatThaiDate(dueDate)}`;
 }

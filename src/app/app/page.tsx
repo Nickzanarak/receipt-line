@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { type ReactNode, Suspense } from "react";
-import { EntryPaper } from "@/app/app/entries/entry-row";
+import { EntryPaper, EntryRow } from "@/app/app/entries/entry-row";
 import { filterLink, readFilter } from "@/app/app/entries/filters";
 import { requireActor } from "@/auth/current";
 import type { Direction } from "@/bill/check-bill";
@@ -14,7 +14,7 @@ import { Loading } from "@/components/pen";
 import { DEEPER, Turn } from "@/components/turn";
 import { getDb } from "@/db/client";
 import { withScope } from "@/db/scope";
-import { monthsWithEntries, newestEntries } from "@/entries/list-entries";
+import { dueSoon, monthsWithEntries, newestEntries } from "@/entries/list-entries";
 import { type MonthTotals, monthTotals } from "@/entries/month";
 import { type CategoryTotal, monthByCategory } from "@/entries/month-by-category";
 import { formatBaht, type Satang } from "@/lib/money";
@@ -23,6 +23,7 @@ import { formatThaiMonthInFull, todayInBangkok } from "@/lib/thai-date";
 export const metadata = { title: "ภาพรวม" };
 
 const NEWEST = 6;
+const MOST_DUE = 5;
 const CARD = "slip min-w-0";
 const inMonth = (month: string) => (month ? `/app?month=${month}` : "/app");
 
@@ -52,12 +53,13 @@ async function Overview({ searchParams }: Pick<PageProps<"/app">, "searchParams"
   const chosen = readFilter({ month: params.month }, today);
   const month = chosen.month === "all" ? thisMonth : chosen.month;
   const { userId, businessId } = await requireActor(inMonth(month === thisMonth ? "" : month));
-  const { months, totals, parts, newest } = await withScope(getDb(), { userId }, async (tx) => ({
+  const { months, totals, parts, newest, due } = await withScope(getDb(), { userId }, async (tx) => ({
     months: await monthsWithEntries(tx, businessId),
     totals: await monthTotals(tx, businessId, month),
     parts: await monthByCategory(tx, businessId, month),
     // They have nothing to do with a month from before.
     newest: month === thisMonth ? await newestEntries(tx, businessId, NEWEST) : [],
+    due: month === thisMonth ? await dueSoon(tx, businessId, today, MOST_DUE) : [],
   }));
   if (months.length === 0) return <FirstSteps />;
 
@@ -78,6 +80,16 @@ async function Overview({ searchParams }: Pick<PageProps<"/app">, "searchParams"
         <div className="grid min-w-0 gap-5">
           <Sums totals={totals} />
           <ToDo totals={totals} checkLink={filterLink(list, { status: "check" })} unpaidLink={filterLink(list, { status: "unpaid" })} />
+          {due.length > 0 && (
+            <section className={CARD}>
+              <h2 className="text-xl font-bold">ใกล้ครบกำหนด</h2>
+              <ul className="divide-y divide-line">
+                {due.map((entry, i) => (
+                  <EntryRow key={entry.id} entry={entry} back={`month=${entry.docDate.slice(0, 7)}`} place={i} />
+                ))}
+              </ul>
+            </section>
+          )}
           {isEmpty && (
             <div className={CARD}>
               <LiveClip pose="sleep" className="mb-2 h-28 w-[6.4rem]" />

@@ -1,10 +1,11 @@
-import { and, count, desc, eq, gte, isNull, not, or, type SQL, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, isNull, lte, not, or, type SQL, sql } from "drizzle-orm";
 import type { Direction } from "@/bill/check-bill";
 import { categories, files, transactions } from "@/db/schema";
 import type { Tx } from "@/db/scope";
 import { type EntryView, toView } from "@/entries/entry";
 import { inMonth, sumOf } from "@/entries/month";
 import { parseTypedBaht, type Satang } from "@/lib/money";
+import { addDays, type IsoDate } from "@/lib/thai-date";
 
 /** "check" is everything a person should look at: a doubt, or no amount. */
 export const STATUS_FILTERS = ["check", "unpaid", "saved"] as const;
@@ -36,6 +37,17 @@ const rows = (tx: Tx, where: SQL | undefined) =>
 
 const kept = (businessId: string) =>
   and(eq(transactions.businessId, businessId), isNull(transactions.deletedAt));
+
+const SOON_DAYS = 7;
+
+/** What is not paid and has to be within a week, or had to be already. The most urgent first. */
+export async function dueSoon(tx: Tx, businessId: string, today: IsoDate, most: number): Promise<ListedEntry[]> {
+  const isDue = and(eq(transactions.paid, false), lte(transactions.dueDate, addDays(today, SOON_DAYS)));
+  const found = await rows(tx, and(kept(businessId), isDue))
+    .orderBy(asc(transactions.dueDate), asc(transactions.createdAt), asc(transactions.id))
+    .limit(most);
+  return found.map(toListed);
+}
 
 /** The newest entries that fit, and the sums of all that do. */
 export async function listEntries(

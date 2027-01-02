@@ -1,9 +1,11 @@
 import type { Change } from "@/entries/apply-change";
 import { parseTypedBaht } from "@/lib/money";
-import { addDays, type IsoDate, parseThaiDate } from "@/lib/thai-date";
+import { addDays, dayOfMonth, type IsoDate, nextDay, parseThaiDate } from "@/lib/thai-date";
 import { toArabicDigits } from "@/lib/thai-digits";
 
 const MOST_LETTERS = 200;
+/** "ครบกำหนด 15/1". */
+export const DUE_WORDS = "(?:วัน)?ครบกำหนด(?:จ่าย|ชำระ|โอน)?(?:เงิน)?|กำหนด(?:จ่าย|ชำระ)(?:เงิน)?|(?:จ่าย|ชำระ)ภายใน";
 
 export type ParsedChange =
   | { kind: "change"; change: Change }
@@ -14,7 +16,7 @@ export type ParsedChange =
 
 type Read = (value: string, today: IsoDate) => Change | null;
 /** Another part of the entry on the same line. Then we do not know where the first one ends. */
-const NEXT_FIELD = /\s(?:ยอด\S*|ราคา|วันที่|ร้าน|ชื่อร้าน|หมวด|หมวดหมู่|เลขที่\S*|รายละเอียด|รายการ)[\s:=]+\S/;
+const NEXT_FIELD = /\s(?:ยอด\S*|ราคา|วันที่|ร้าน|ชื่อร้าน|หมวด|หมวดหมู่|เลขที่\S*|รายละเอียด|รายการ|ครบกำหนด\S*)[\s:=]+\S/;
 const FROM_TO = /^(?:จาก\s*)?[\d,.]+\s*(?:บาท\s*)?เป็น\s*(?=\d)/;
 const text =
   (field: "vendorName" | "description" | "category" | "docNumber"): Read =>
@@ -28,9 +30,17 @@ const docDate: Read = (value, today) => {
   return date ? { docDate: date } : null;
 };
 
+/** Whoever names such a day has not paid yet. */
+const dueDate: Read = (value, today) => {
+  if (/^(?:ไม่มี|ไม่ระบุ|ยกเลิก)$/.test(value)) return { dueDate: null };
+  const date = readDueDate(value, today);
+  return date ? { dueDate: date, paid: false } : null;
+};
+
 /** What people call the parts of an entry. */
 const FIELDS: [names: string, read: Read][] = [
   ["ยอดจริง|ยอดเงิน|ยอดรวม|ยอด|ราคา|จำนวนเงิน", total],
+  [`(?:${DUE_WORDS})(?:\\s*วันที่)?`, dueDate],
   ["วันที่|วัน", docDate],
   ["ชื่อร้าน|ร้าน|ผู้ขาย|จาก", text("vendorName")],
   ["รายละเอียด|รายการ|ชื่อรายการ", text("description")],
@@ -62,7 +72,11 @@ export function parseChange(message: string, today: IsoDate): ParsedChange {
   return { kind: "change", change: Object.assign({}, ...changes) };
 }
 
-function readLine(line: string, today: IsoDate): Change | null {
+/** "ครบกำหนดพรุ่งนี้" */
+const GLUED_DUE = new RegExp(`^(${DUE_WORDS})(?=พรุ่งนี้|มะรืน|วันนี้|สิ้นเดือน|อีก|ไม่มี)`);
+
+function readLine(typed: string, today: IsoDate): Change | null {
+  const line = typed.replace(GLUED_DUE, "$1 ");
   for (const [pattern, change] of WHOLE_LINES) if (pattern.test(line)) return change;
   // "จาก 500 เป็น 600" is no shop with the name "500 เป็น 600".
   if (/^จาก\s*[\d,.]+(?:\s|$)/.test(line)) return total(line, today);
@@ -77,6 +91,34 @@ function readLine(line: string, today: IsoDate): Change | null {
 /** With the year or without. Anything after it would be lost without a word. */
 const ONLY_A_DATE =
   /^(?:\d{1,4}\s*[-/.]\s*\d{1,2}(?:\s*[-/.]\s*\d{1,4})?|\d{1,2}\s*(?:[ก-๙]|[a-z])[ก-๙a-z.]*\s*(?:\d{4}|\d{2})?)$/i;
+
+/** A day that is over for longer than this is meant to come again. */
+const OVERDUE_DAYS = 31;
+
+/** Without a year or a month, the next such day, or one that has just passed. */
+export function readDueDate(value: string, today: IsoDate): IsoDate | null {
+  const ahead = ["วันนี้", "พรุ่งนี้", "มะรืนนี้", "มะรืน"].indexOf(value);
+  if (ahead >= 0) return addDays(today, Math.min(ahead, 2));
+  if (/^สิ้นเดือน(?:นี้)?$/.test(value)) return dayOfMonth(today.slice(0, 7), 31);
+  const inDays = /^(?:อีก\s*)?(\d{1,3})\s*วัน$/.exec(value);
+  if (inDays) return addDays(today, Number(inDays[1]));
+  if (/^\d{1,2}$/.test(value)) return Number(value) >= 1 && Number(value) <= 31 ? nextDay(Number(value), today) : null;
+  if (!ONLY_A_DATE.test(value)) return null;
+  const complete = parseThaiDate(value, today);
+  if (complete) return complete;
+  const year = Number(today.slice(0, 4));
+  for (const candidate of [year - 1, year, year + 1]) {
+    const date = withYear(value, candidate, today);
+    if (date && date >= addDays(today, -OVERDUE_DAYS)) return date;
+  }
+  return null;
+}
+
+/** "24/12" or "24 ธ.ค." in this year. */
+function withYear(value: string, year: number, today: IsoDate): IsoDate | null {
+  const isNumbers = /^\d{1,2}\s*[-/.]\s*\d{1,2}$/.test(value);
+  return parseThaiDate(isNumbers ? `${value.replace(/\s*[-/.]\s*/, "/")}/${year}` : `${value} ${year}`, today);
+}
 
 /** Without a year or a month, the latest such day that is not in the future. */
 function readDate(value: string, today: IsoDate): IsoDate | null {
@@ -96,10 +138,8 @@ function readDate(value: string, today: IsoDate): IsoDate | null {
   if (!ONLY_A_DATE.test(value)) return null;
   const complete = parseThaiDate(value, today);
   if (complete) return complete;
-  const separator = /^\d{1,2}\s*[-/.]\s*\d{1,2}$/.test(value) ? "/" : " ";
-  const dayAndMonth = separator === "/" ? value.replace(/\s*[-/.]\s*/, "/") : value;
   for (const candidate of [year, year - 1]) {
-    const date = parseThaiDate(`${dayAndMonth}${separator}${candidate}`, today);
+    const date = withYear(value, candidate, today);
     if (date && date <= today) return date;
   }
   return null;

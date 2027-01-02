@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { formValues, readEntryForm } from "@/app/app/entries/[id]/entry-values";
+import { formValues, mergeForm, readEntryForm } from "@/app/app/entries/[id]/entry-values";
 
 const entry = {
   direction: "expense",
@@ -8,7 +8,7 @@ const entry = {
   vendorName: "ร้านเมฆ",
   category: "อื่นๆ",
   description: "กล่อง",
-  paid: true,
+  paid: true, dueDate: null,
   vendorTaxId: "1234567890123",
   branch: null,
   docNumber: "IV-1",
@@ -31,6 +31,18 @@ test("the form shows an entry as people write it", () => {
 test("what was not touched is not sent on, even when it is wrong", () => {
   expect(read({})).toEqual({ ok: true, change: {} });
   expect(read({ vendorName: "ร้านดาว" })).toEqual({ ok: true, change: { vendorName: "ร้านดาว" } });
+});
+
+test("the day until when can be left open, but not half of it", () => {
+  expect(before).toMatchObject({ dueDay: "", dueMonth: "", dueYear: "" });
+  expect(read({ dueDay: "15", dueMonth: "1", dueYear: "2027" })).toEqual({ ok: true, change: { dueDate: "2027-01-15" } });
+  expect(problems({ dueDay: "15" })).toEqual(["dueDate"]);
+  expect(problems({ dueDay: "31", dueMonth: "2", dueYear: "2027" })).toEqual(["dueDate"]);
+  const withDay = formValues({ ...entry, paid: false, dueDate: "2027-01-05" });
+  expect(withDay).toMatchObject({ dueDay: "5", dueMonth: "1", dueYear: "2027" });
+  expect(readEntryForm({ ...withDay, dueDay: "", dueMonth: "", dueYear: "" }, withDay)).toEqual({ ok: true, change: { dueDate: null } });
+  const other = formValues({ ...entry, paid: false, dueDate: "2027-01-09" });
+  expect(mergeForm({ ...withDay, dueDay: "7" }, withDay, other).fields.dueDate).toContain("9/1/2570");
 });
 
 test("all that was touched is", () => {

@@ -3,14 +3,14 @@ import { Said } from "@/app/(site)/chat";
 import { Start } from "@/app/(site)/start";
 import { Turn } from "@/components/turn";
 import { KEEP_DAYS, MAX_FILE_MB, MAX_PDF_PAGES } from "@/entries/allowance";
-import { CHANGES, MENU_WORDS, NOTES } from "@/site/examples";
+import { CHANGES, MENU_WORDS, NOTES, WHENS } from "@/site/examples";
 
 export const metadata = {
   title: "วิธีใช้",
   description: "วิธีส่งบิล พิมพ์จด แก้ ลบ ดูยอดรวม และโหลดเป็น Excel",
 };
 
-/** The six things people do, in the order in which they first need them. */
+/** The things people do, in the order in which they first need them. */
 export default function HowPage() {
   return (
     <Turn>
@@ -33,6 +33,14 @@ export default function HowPage() {
         </Part>
         <Part title="ไม่มีบิล พิมพ์จดเอง">
           <Examples of={NOTES} />
+        </Part>
+        <Part title="เตือนจ่าย และรายการประจำ">
+          <Examples of={WHENS} />
+          <p>
+            บิลที่ส่งรูปมาก็ตั้งได้ ตอบกลับการ์ดว่า ครบกำหนด 15/1 หรือเลือกวันบนเว็บ บอทเตือนใน LINE ราว 8 โมงเช้าก่อนถึงวัน 1 วัน
+            และอีกครั้งถ้าเลยกำหนดแล้วยังไม่จ่าย
+          </p>
+          <p>ทุกวันที่ 1 บอทสรุปเดือนที่แล้วให้ด้วย ทั้งหมดนี้ไม่เกินวันละครั้ง และปิดได้ที่ ตั้งค่า บนเว็บ</p>
         </Part>
         <Part title="แก้หรือลบ">
           <p>กดค้างที่การ์ดของรายการนั้น เลือก ตอบกลับ แล้วพิมพ์สิ่งที่ถูกต้อง</p>

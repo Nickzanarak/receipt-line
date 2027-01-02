@@ -4,5 +4,5 @@
  * an older version is asked in the web app. Imported by next.config.ts, so
  * without "@/".
  */
-export const POLICY_VERSIONS = { privacy: "draft-3", terms: "draft-2" };
+export const POLICY_VERSIONS = { privacy: "draft-4", terms: "draft-2" };
 export type PolicyDocument = keyof typeof POLICY_VERSIONS;

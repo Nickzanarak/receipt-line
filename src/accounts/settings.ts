@@ -16,6 +16,28 @@ export async function settingsOf(tx: Tx, { userId, businessId }: Who): Promise<S
   return { name: user.name, businessName, businessType: type ?? "", vat: vatRegistered ? "yes" : "no", taxId: taxId ?? "" };
 }
 
+/** Whether we may write first. */
+export interface ReminderSettings {
+  remindDue: boolean;
+  monthSummary: boolean;
+}
+
+export async function reminderSettingsOf(tx: Tx, { businessId }: Who): Promise<ReminderSettings> {
+  const { remindDue, monthSummary } = businesses;
+  const [settings] = await tx.select({ remindDue, monthSummary }).from(businesses).where(eq(businesses.id, businessId));
+  return settings;
+}
+
+export async function saveReminderSettings(tx: Tx, { userId, businessId }: Who, { remindDue, monthSummary }: ReminderSettings): Promise<void> {
+  const before = await reminderSettingsOf(tx, { userId, businessId });
+  const after = { remindDue, monthSummary };
+  const changed = (["remindDue", "monthSummary"] as const).filter((name) => after[name] !== before[name]);
+  if (changed.length === 0) return;
+  await tx.update(businesses).set(after).where(eq(businesses.id, businessId));
+  const changes = Object.fromEntries(changed.map((name) => [name, { from: before[name], to: after[name] }]));
+  await tx.insert(auditLog).values({ businessId, userId, action: "change_settings", changes });
+}
+
 export async function saveSettings(
   tx: Tx,
   who: Who,

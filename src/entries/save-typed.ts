@@ -37,10 +37,12 @@ export async function saveTyped(
     total: null,
     currency: "THB",
     paid: typed.paid,
+    dueDate: null,
     doubts: [],
   };
   // The same rules as for a correction, so that amounts which do not add up are marked.
-  const entry = applyChange(empty, typed);
+  // What is paid has no day until when.
+  const entry = applyChange(empty, typed.paid ? { ...typed, dueDate: null } : typed);
   const source = { channel: "web", messageId: formId } as const;
   const { id: categoryId, name } = pickCategory(await categoriesOf(tx, businessId), entry.direction, category);
   const added = await tx

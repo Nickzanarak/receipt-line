@@ -2,8 +2,9 @@ import Link from "next/link";
 import { BillIcon, PencilIcon } from "@/components/icons";
 import { DEEPER } from "@/components/turn";
 import type { ListedEntry } from "@/entries/list-entries";
-import { doubtText } from "@/entries/words";
+import { doubtText, dueText } from "@/entries/words";
 import { formatBaht } from "@/lib/money";
+import { todayInBangkok } from "@/lib/thai-date";
 
 interface Props {
   entry: ListedEntry;
@@ -100,6 +101,8 @@ function Detail({ entry }: { entry: ListedEntry }) {
       </span>
     );
   }
+  const due = dueText(entry, todayInBangkok());
+  if (due) return <span className="line-clamp-2 text-sm font-semibold">{due}</span>;
   return (
     <span className="block truncate text-sm text-quiet">
       {paid ? category : direction === "income" ? "ยังไม่ได้รับเงิน จึงยังไม่นับ" : "ยังไม่จ่าย จึงยังไม่นับ"}

@@ -22,7 +22,7 @@ const entry: EntryView = {
   vat: 8400,
   currency: "THB",
   originalTotalText: null,
-  paid: true,
+  paid: true, dueDate: null,
   category: "วัตถุดิบ/สินค้าเพื่อขาย",
   doubts: [],
   deleted: false,

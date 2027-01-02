@@ -48,10 +48,11 @@ const COLUMNS: { title: string; width: number; cell: (entry: FullEntry, link: st
 const LINK_COLUMN = "O";
 const TOTAL_COLUMN = COLUMNS.findIndex(({ title }) => title === "ยอดชำระ");
 
-function statusOf({ status, paid, direction, total, currency, originalTotalText }: FullEntry): string {
+function statusOf({ status, paid, dueDate, direction, total, currency, originalTotalText }: FullEntry): string {
   const printed = currency === "THB" ? null : [originalTotalText, currency].filter(Boolean).join(" ");
   const parts = [
     !paid && (direction === "income" ? "ยังไม่ได้รับเงิน" : "ยังไม่จ่าย"),
+    !paid && dueDate && `ครบกำหนด ${formatThaiDate(dueDate)}`,
     total === null && `ไม่มียอด${printed ? ` (${printed})` : ""}`,
     status === "needs_review" && "ต้องตรวจ",
   ].filter(Boolean);

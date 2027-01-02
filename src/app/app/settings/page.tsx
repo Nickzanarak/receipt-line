@@ -13,6 +13,8 @@ export const metadata = { title: "ตั้งค่า" };
 const PAGES = [
   { href: "/app/settings/business", title: "ข้อมูลธุรกิจ", about: "ชื่อ ประเภทธุรกิจ VAT และเลขผู้เสียภาษี" },
   { href: "/app/settings/categories", title: "หมวด", about: "เพิ่ม เปลี่ยนชื่อ หรือลบหมวดรายรับและรายจ่าย" },
+  { href: "/app/settings/monthly", title: "รายการประจำ", about: "ค่าเช่า ค่าเน็ต เงินเดือน ตั้งครั้งเดียว ระบบจดให้ทุกเดือน" },
+  { href: "/app/settings/reminders", title: "การเตือน", about: "เลือกว่าจะให้บอทเตือนบิลและสรุปปิดเดือนใน LINE ไหม" },
   { href: "/app/trash", title: "ถังขยะ", about: `กู้คืนรายการที่ลบไปไม่เกิน ${KEEP_DAYS} วัน` },
   { href: "/app/settings/everything", title: "โหลดข้อมูลทั้งหมด", about: "รายการทั้งหมดเป็น Excel พร้อมรูปบิลทุกใบ" },
   { href: "/app/settings/close", title: "ปิดบัญชี", about: "ลบข้อมูลทั้งหมดของธุรกิจนี้" },

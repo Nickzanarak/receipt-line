@@ -3,11 +3,12 @@ import { readAction } from "@/chat/actions";
 import { answerChange, answerConfirm } from "@/chat/change-answer";
 import type { ChatDeps } from "@/chat/handle";
 import { answerMenu } from "@/chat/menu";
-import { refusal, SAY } from "@/chat/texts";
+import { monthlyEnded, refusal, SAY } from "@/chat/texts";
 import type { Answer, Incoming } from "@/chat/types";
 import { type Tx, withScope } from "@/db/scope";
 import { changeEntry, confirmEntry, restoreEntry, trashEntry } from "@/entries/change-entry";
 import { getEntry } from "@/entries/entry";
+import { endMonthly } from "@/entries/monthly";
 
 /** Buttons stay in the chat for years, so each may be tapped again, and much later. */
 export async function handleButton(
@@ -17,6 +18,10 @@ export async function handleButton(
 ): Promise<Answer[]> {
   const action = readAction(data);
   if (!action) return [SAY.how];
+  if ("monthlyId" in action) {
+    const name = await withScope(deps.db, { userId: actor.userId }, (tx) => endMonthly(tx, actor, action.monthlyId));
+    return [monthlyEnded(name)];
+  }
   if (!("entryId" in action)) return answerMenu(deps, actor, action.do);
   const id = action.entryId;
   const by = { ...actor, askedAt: new Date(at) };

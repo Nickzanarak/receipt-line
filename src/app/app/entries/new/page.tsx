@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { limitText } from "@/app/api/uploads/answers";
@@ -62,7 +63,14 @@ async function NewEntry() {
         <Upload />
       </section>
       <section id="typed" className={`${card} scroll-mt-4`}>
-        <h2 className="mb-4 text-xl font-bold">พิมพ์เอง</h2>
+        <h2 className="text-xl font-bold">พิมพ์เอง</h2>
+        <p className="mt-1 mb-4 text-quiet">
+          จ่ายทุกเดือนเหมือนเดิม{" "}
+          <Link href="/app/settings/monthly" className="link font-semibold">
+            ตั้งเป็นรายการประจำ
+          </Link>{" "}
+          ครั้งเดียวพอ
+        </p>
         <TypedForm
           formId={randomUUID()}
           values={blankValues(today)}

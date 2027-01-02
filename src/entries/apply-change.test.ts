@@ -18,7 +18,7 @@ const invoice: Changeable = {
   wht: null,
   total: 128400,
   currency: "THB",
-  paid: true,
+  paid: true, dueDate: null,
   doubts: [],
 };
 const apply = (change: Parameters<typeof applyChange>[1], entry: Partial<Changeable> = {}) =>

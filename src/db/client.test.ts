@@ -90,7 +90,7 @@ describe("over real connections", () => {
     await db.insert(schema.serviceOwners).values({ channel: "line", externalId: "U-owner" });
     await db.insert(schema.serviceAlerts).values({ day: "2026-12-28", level: 80, aiBudgetUsd: 1.25 });
     const tables = Object.values(schema).filter((value) => is(value, PgTable)) as PgTable[];
-    expect(tables).toHaveLength(16);
+    expect(tables).toHaveLength(17);
     for (const table of tables) {
       const rows = await embedded.select().from(table);
       expect(rows, getTableName(table)).not.toEqual([]);

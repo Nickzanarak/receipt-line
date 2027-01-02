@@ -13,6 +13,7 @@ import TermsPage from "@/app/(site)/terms/page";
  */
 const TEXTS: Record<string, string> = {
   "privacy draft-3": "03d8c7537e30d3d7",
+  "privacy draft-4": "b7c94e0063eb847f",
   "terms draft-2": "28832e5873e034aa",
 };
 

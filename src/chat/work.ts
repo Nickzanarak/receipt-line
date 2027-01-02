@@ -169,7 +169,7 @@ function addressOf({ attempts, incoming: { sender, at, replyToken } }: Job) {
   return { sender, replyToken: isFresh ? replyToken : null };
 }
 
-async function remember(
+export async function remember(
   db: Db,
   channel: Incoming["channel"],
   businessId: string,

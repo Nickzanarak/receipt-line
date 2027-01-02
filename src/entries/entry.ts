@@ -26,6 +26,7 @@ export type EntryView = Pick<
   | "currency"
   | "originalTotalText"
   | "paid"
+  | "dueDate"
   | "doubts"
 > & { category: string; deleted: boolean };
 
@@ -38,9 +39,9 @@ const views = (tx: Tx) =>
 
 export function toView({ entry, category }: { entry: EntryRow; category: string }): EntryView {
   const { id, status, direction, kind, docDate, vendorName, description, docNumber } = entry;
-  const { total, vat, currency, originalTotalText, paid, doubts, deletedAt } = entry;
+  const { total, vat, currency, originalTotalText, paid, dueDate, doubts, deletedAt } = entry;
   const printed = { docDate, vendorName, description, docNumber, total, vat, currency, originalTotalText };
-  return { id, status, direction, kind, ...printed, paid, doubts, category, deleted: deletedAt !== null };
+  return { id, status, direction, kind, ...printed, paid, dueDate, doubts, category, deleted: deletedAt !== null };
 }
 
 /** Its time in the trash is over. Our timer deletes it for good in the next night, and until then it is hidden. */

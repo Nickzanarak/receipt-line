@@ -16,7 +16,7 @@ const touch = (what: string) => () => {
 };
 vi.mock("@/db/client", () => ({ getDb: touch("database") }));
 vi.mock("@/storage/bill-files", async (original) => ({ ...(await original<object>()), billFiles: touch("storage") }));
-vi.mock("@/chat/run", () => ({ workNow: touch("queue"), readerFrom: touch("AI"), alertNow: touch("alerts"), workSoon: touch("queue") }));
+vi.mock("@/chat/run", () => ({ workNow: touch("queue"), remindNow: touch("queue"), readerFrom: touch("AI"), alertNow: touch("alerts"), workSoon: touch("queue") }));
 vi.mock("next/cache", () => ({ refresh: touch("cache") }));
 vi.mock("next/headers", () => ({
   cookies: async () => {
@@ -53,6 +53,7 @@ const ANSWERS: Record<string, number> = {
   "GET api/auth/line/callback": 307,
   "POST api/auth/liff": 403,
   "POST api/auth/logout": 403,
+  "GET api/cron/remind": 401,
   "GET api/cron/work": 401,
   "GET api/export": 401,
   "GET api/files/[id]": 401,

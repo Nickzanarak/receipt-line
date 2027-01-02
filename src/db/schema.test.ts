@@ -76,6 +76,7 @@ describe("a new database", () => {
       "inbound_events",
       "invites",
       "memberships",
+      "monthly_entries",
       "service_alerts",
       "service_owners",
       "service_settings",

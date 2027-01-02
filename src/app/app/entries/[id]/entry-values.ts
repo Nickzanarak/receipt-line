@@ -18,6 +18,7 @@ const amountText = (amount: Satang | null) => (amount === null ? "" : formatBaht
 
 export function formValues(entry: Shown): Values {
   const [year, month, day] = entry.docDate.split("-");
+  const [dueYear, dueMonth, dueDay] = entry.dueDate?.split("-") ?? [];
   return {
     direction: entry.direction,
     total: amountText(entry.total),
@@ -28,6 +29,9 @@ export function formValues(entry: Shown): Values {
     category: entry.category,
     description: entry.description,
     paid: entry.paid ? "yes" : "no",
+    dueDay: dueDay ? String(Number(dueDay)) : "",
+    dueMonth: dueMonth ? String(Number(dueMonth)) : "",
+    dueYear: dueYear ?? "",
     vendorTaxId: entry.vendorTaxId ?? "",
     branch: entry.branch ?? "",
     docNumber: entry.docNumber ?? "",
@@ -48,6 +52,7 @@ export const blankValues = (today: IsoDate): Values =>
     category: OTHER,
     description: "",
     paid: true,
+    dueDate: null,
     vendorTaxId: null,
     branch: null,
     docNumber: null,
@@ -57,18 +62,18 @@ export const blankValues = (today: IsoDate): Values =>
     wht: null,
   });
 
-type Read = { value: unknown } | { problem: string };
+export type Read = { value: unknown } | { problem: string };
 const ok = (value: unknown): Read => ({ value });
-const wrong = (problem: string): Read => ({ problem });
+export const wrong = (problem: string): Read => ({ problem });
 
-const text =
+export const text =
   (most: number, whenEmpty: Read = ok(null)) =>
   ([typed]: string[]): Read => {
     const words = typed.replace(/\s+/g, " ").trim();
     if (!words) return whenEmpty;
     return words.length > most ? wrong(`ยาวเกิน ${most} ตัวอักษร`) : ok(words);
   };
-const oneOf =
+export const oneOf =
   (choices: Record<string, unknown>) =>
   ([typed]: string[]): Read =>
     Object.hasOwn(choices, typed) ? ok(choices[typed]) : wrong("กรุณาเลือก");
@@ -83,7 +88,7 @@ const amount = ([typed]: string[]): Read => {
   const value = parseTypedBaht(typed);
   return value === null || value < 0 ? wrong(amountProblem(typed)) : ok(value);
 };
-const total = ([typed]: string[]): Read => {
+export const total = ([typed]: string[]): Read => {
   const value = parseTypedBaht(typed);
   if (value === null) return wrong(typed.trim() ? amountProblem(typed) : "ใส่ยอดเงิน");
   return value > 0 ? ok(value) : wrong("ยอดเงินต้องมากกว่า 0");
@@ -92,6 +97,11 @@ const date = (parts: string[]): Read => {
   const [year, month, day] = parts.map(Number);
   const read = calendarDate(year, month, day);
   return read ? ok(read) : wrong("ไม่มีวันที่นี้ในปฏิทิน");
+};
+/** May be left open, but not half of it. */
+const dateOrNone = (parts: string[]): Read => {
+  if (parts.every((part) => !part)) return ok(null);
+  return parts.some((part) => !part) ? wrong("เลือกวัน เดือน และปีให้ครบ") : date(parts);
 };
 const taxId = ([typed]: string[]): Read => {
   if (!typed.trim()) return ok(null);
@@ -109,6 +119,7 @@ const FIELDS: { name: keyof Change; from: string[]; read: (typed: string[]) => R
   { name: "category", from: ["category"], read: text(200, wrong("กรุณาเลือก")) },
   { name: "description", from: ["description"], read: text(500, wrong("ใส่รายละเอียดสั้นๆ")) },
   { name: "paid", from: ["paid"], read: oneOf({ yes: true, no: false }) },
+  { name: "dueDate", from: ["dueYear", "dueMonth", "dueDay"], read: dateOrNone },
   { name: "vendorTaxId", from: ["vendorTaxId"], read: taxId },
   { name: "branch", from: ["branch"], read: text(200) },
   { name: "docNumber", from: ["docNumber"], read: text(200) },
@@ -124,24 +135,28 @@ const differs = (from: string[], a: Values, b: Values) => from.some((field) => a
  * is left out, so a misread number does not keep them from correcting the shop.
  */
 export const readEntryForm = (values: Values, before: Values): ReadForm<Change> =>
-  readFields(values, (from) => differs(from, values, before));
+  readFields(FIELDS, values, (from) => differs(from, values, before));
 
 /** All that was typed for a new entry. */
-export const readNewEntry = (values: Values) => readFields(values, () => true) as ReadForm<Typed>;
+export const readNewEntry = (values: Values) => readFields(FIELDS, values, () => true) as ReadForm<Typed>;
 
-type ReadForm<T> = { ok: true; change: T } | { ok: false; fields: Record<string, string> };
+export type ReadForm<T> = { ok: true; change: T } | { ok: false; fields: Record<string, string> };
 
-function readFields(values: Values, isWanted: (from: string[]) => boolean): ReadForm<Change> {
+export function readFields<T = Change>(
+  all: { name: string; from: string[]; read: (typed: string[]) => Read }[],
+  values: Values,
+  isWanted: (from: string[]) => boolean,
+): ReadForm<T> {
   const change: Record<string, unknown> = {};
   const fields: Record<string, string> = {};
-  for (const { name, from, read } of FIELDS) {
+  for (const { name, from, read } of all) {
     if (!isWanted(from)) continue;
     const result = read(from.map((field) => values[field] ?? ""));
     if ("problem" in result) fields[name] = result.problem;
     else change[name] = result.value;
   }
   if (Object.keys(fields).length > 0) return { ok: false, fields };
-  return { ok: true, change: change as Change };
+  return { ok: true, change: change as T };
 }
 
 const WORDS: Values = { expense: "รายจ่าย", income: "รายรับ", yes: "จ่ายแล้ว", no: "ยังไม่จ่าย" };
@@ -157,7 +172,9 @@ export function mergeForm(values: Values, before: Values, now: Values) {
     if (!differs(from, values, before)) continue;
     for (const field of from) merged[field] = values[field];
     if (!differs(from, now, before) || !differs(from, now, values)) continue;
-    const current = name === "docDate" ? `${now.day}/${now.month}/${Number(now.year) + 543}` : now[from[0]];
+    const [year, month, day] = from;
+    const isDate = name === "docDate" || name === "dueDate";
+    const current = isDate && now[year] ? `${now[day]}/${now[month]}/${Number(now[year]) + 543}` : now[from[0]];
     fields[name] = `ตอนนี้ในระบบเป็น ${(name === "direction" || name === "paid" ? WORDS[current] : current) || "ช่องว่าง"}`;
   }
   return { values: merged, fields };

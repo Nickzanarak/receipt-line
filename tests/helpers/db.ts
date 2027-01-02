@@ -77,6 +77,10 @@ export async function addFullBusiness(db: TestDb, key: string): Promise<TestBusi
     fileId: file.id,
     createdBy: userId,
   });
+  await db.insert(schema.monthlyEntries).values({
+    businessId, direction: "expense", description: "ค่าเช่า", categoryId: business.expenseCategoryId, total: 800000,
+    day: 5, nextDate: "2099-01-05", sourceMessageId: `${key}-monthly`, createdBy: userId,
+  });
   await db
     .insert(schema.channelMessages)
     .values({ channel, externalId: `${key}-card`, businessId, transactionId });

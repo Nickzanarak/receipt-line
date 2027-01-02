@@ -9,6 +9,7 @@ import { type ChatDeps, createHandle } from "@/chat/handle";
 import { type ChatChannel, type Handle, work } from "@/chat/work";
 import { getDb } from "@/db/client";
 import type { Env } from "@/lib/env";
+import { remind } from "@/reminders/remind";
 import { alertOwner } from "@/service/alerts";
 import { billFiles } from "@/storage/bill-files";
 
@@ -35,6 +36,14 @@ export async function alertNow(): Promise<void> {
   if (!settings) return;
   bot ??= create(createLineChannel(settings, webLink(process.env)));
   await alertOwner({ db: getDb(), channel: bot.channel });
+}
+
+/** What is due today: entries of every month, and what we tell people by ourselves. */
+export async function remindNow() {
+  const settings = lineBot();
+  if (!settings) return { made: 0, told: 0, failed: 0 };
+  bot ??= create(createLineChannel(settings, webLink(process.env)));
+  return remind({ db: getDb(), channel: bot.channel, webLink: webLink(process.env) });
 }
 
 function create(channel: ChatChannel) {

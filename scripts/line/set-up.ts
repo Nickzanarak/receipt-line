@@ -1,8 +1,8 @@
 import type { LineApi } from "../../src/channels/line/api";
 import { toMessages } from "../../src/channels/line/card";
 import { installMenu } from "../../src/channels/line/menu";
-import { cardOf, duplicateCard } from "../../src/chat/actions";
-import { inviteToSignUp, monthText } from "../../src/chat/texts";
+import { cardOf, duplicateCard, reminderCard } from "../../src/chat/actions";
+import { inviteToSignUp, dueList, monthClosed, monthText } from "../../src/chat/texts";
 import type { EntryView } from "../../src/entries/entry";
 
 interface Options {
@@ -20,7 +20,7 @@ export async function setUpLine(api: LineApi, { site, picture, webAddress }: Opt
     throw new Error("ที่อยู่เว็บต้องขึ้นต้นด้วย https://");
   }
   // LINE looks at our cards without sending them to anybody.
-  await api.call("POST", "/v2/bot/message/validate/reply", { messages: toMessages(examples(webAddress), () => webAddress) });
+  await checkMessages(api, webAddress);
 
   const endpoint = new URL("/api/line/webhook", site).href;
   await api.call("PUT", "/v2/bot/channel/webhook/endpoint", { endpoint });
@@ -40,7 +40,16 @@ export async function setUpLine(api: LineApi, { site, picture, webAddress }: Opt
   return left;
 }
 
-/** One answer of every shape. LINE takes five at a time. */
+/** Fails when LINE would not take one of them. */
+export async function checkMessages(api: LineApi, webAddress: string): Promise<void> {
+  const all = toMessages(examples(webAddress), () => webAddress);
+  // It takes five at a time.
+  for (let i = 0; i < all.length; i += 5) {
+    await api.call("POST", "/v2/bot/message/validate/reply", { messages: all.slice(i, i + 5) });
+  }
+}
+
+/** One answer of every shape. */
 function examples(webAddress: string) {
   const entry: EntryView = {
     id: "00000000-0000-4000-8000-000000000000",
@@ -56,6 +65,7 @@ function examples(webAddress: string) {
     currency: "THB",
     originalTotalText: null,
     paid: false,
+    dueDate: "2027-01-15",
     doubts: [{ field: "total", why: "unclear" }],
     category: "อื่นๆ",
     deleted: false,
@@ -67,5 +77,12 @@ function examples(webAddress: string) {
     duplicateCard(entry, entry),
     inviteToSignUp(webAddress),
     monthText("2026-12", totals, webAddress),
+    reminderCard(entry, "พรุ่งนี้ครบกำหนดจ่าย", webAddress),
+    dueList(Array.from({ length: 12 }, () => entry), "2027-01-14", webAddress, webAddress),
+    monthClosed(
+      { month: "2026-12", totals, before: { ...totals, expense: 1 }, unusual: [{ name: "ขนส่ง", total: 320000, usual: 100000 }] },
+      webAddress,
+      webAddress,
+    ),
   ];
 }

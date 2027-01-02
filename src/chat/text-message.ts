@@ -7,7 +7,8 @@ import type { ChatDeps } from "@/chat/handle";
 import { answerMenu, menuWord } from "@/chat/menu";
 import { type ParsedChange, parseChange } from "@/chat/parse-change";
 import { type Note, type ParsedNote, parseNote } from "@/chat/parse-note";
-import { askAmount, refusal, SAY } from "@/chat/texts";
+import { takeWhen, type When } from "@/chat/parse-when";
+import { askAmount, monthlyAdded, refusal, SAY } from "@/chat/texts";
 import type { Answer, Incoming } from "@/chat/types";
 import { type Tx, withScope } from "@/db/scope";
 import { NOTE, NOTE_UNCLEAR, noteUsage } from "@/entries/ai-usage";
@@ -15,6 +16,7 @@ import type { Change } from "@/entries/apply-change";
 import { categoriesOf, type Category, namesOf, pickCategory } from "@/entries/categories";
 import { type By, changeEntry, confirmEntry, entryByShortName, entryOfMessage, trashEntry } from "@/entries/change-entry";
 import { entriesOfMessage } from "@/entries/entry";
+import { addMonthly } from "@/entries/monthly";
 import { hasTypedTooMuch, type NewNote, saveNotes, usualCategory } from "@/entries/save-notes";
 import { logError } from "@/lib/log";
 import { addDays, type IsoDate, todayInBangkok } from "@/lib/thai-date";
@@ -27,7 +29,7 @@ const NAMED_ENTRY = /^(แก้(?:ไข)?|ลบ)\s*#([0-9a-f]{6})(?![0-9a-z])
 /** Not "แก้วน้ำ 50", which is something to buy. */
 const WANTS_CHANGE = /^(?:แก้(?:ไข)?|ลบ)(?:$|[\s#])/;
 /** Fields that no new entry begins with. "ร้าน แม็คโคร 500" can be one. */
-const ONLY_IN_CHANGES: (keyof Change)[] = ["total", "docDate", "paid", "direction", "category", "docNumber"];
+const ONLY_IN_CHANGES: (keyof Change)[] = ["dueDate", "total", "docDate", "paid", "direction", "category", "docNumber"];
 
 /** A correction when it is about an entry, otherwise something to note down. */
 export async function handleText(deps: ChatDeps, actor: Actor, message: TextMessage): Promise<Answer[]> {
@@ -54,7 +56,13 @@ export async function handleText(deps: ChatDeps, actor: Actor, message: TextMess
 
   const saved = await asThem((tx) => entriesOfMessage(tx, message, { withDeleted: true }));
   if (saved.length > 0) return saved.map((entry) => cardOf(entry));
-  return note(deps, actor, message, parseNote(text), today);
+  const when = takeWhen(text, today);
+  const refused = when.kind === "none" ? null : refusal(actor, deps.webLink);
+  if (refused) return [refused];
+  if (when.kind === "due_unclear") return [SAY.howToDue];
+  if (when.kind === "monthly_unclear") return [SAY.howToMonthly];
+  const words = "rest" in when ? when.rest : message.text;
+  return note(deps, actor, { ...message, text: words }, parseNote(words), today, when);
 }
 
 async function change({ db }: ChatDeps, by: By, id: string, wanted: ParsedChange): Promise<Answer[]> {
@@ -87,6 +95,7 @@ async function note(
   message: TextMessage,
   parsed: ParsedNote,
   today: IsoDate,
+  when: When,
 ): Promise<Answer[]> {
   const asThem = <T>(run: (tx: Tx) => Promise<T>) => withScope(deps.db, { userId: actor.userId }, run);
   switch (parsed.kind) {
@@ -137,11 +146,26 @@ async function note(
     await asThem((tx) => noteUsage(tx, actor.businessId, answer.usage, NOTE_UNCLEAR));
     return [SAY.howToNote];
   }
-  const entries = await asThem(async (tx) => {
+  // One day, and one amount that it is about.
+  const isOne = notes.length === 1;
+  return asThem(async (tx) => {
+    if (when.kind !== "none" && !isOne) {
+      await noteUsage(tx, actor.businessId, answer.usage, NOTE_UNCLEAR);
+      return [when.kind === "due" ? SAY.howToDue : SAY.howToMonthly];
+    }
     await noteUsage(tx, actor.businessId, answer.usage, NOTE);
-    return saveNotes(tx, actor, message, notes);
+    if (when.kind === "monthly") {
+      const [{ categoryId, direction, description, total }] = notes;
+      const category = categories.find(({ id }) => id === categoryId)!.name;
+      const added = await addMonthly(tx, actor, message.messageId, { direction, description, total, category, day: when.day }, today);
+      if (!added.ok) return [SAY.tooManyMonthly];
+      const { monthly, made } = added;
+      return [monthlyAdded(monthly, made.length > 0, deps.webLink("/app/settings/monthly")), ...made.map((entry) => cardOf(entry))];
+    }
+    const due = when.kind === "due" ? { dueDate: when.date, paid: false } : {};
+    const entries = await saveNotes(tx, actor, message, notes.map((one) => ({ ...one, ...due })));
+    return entries.map((entry) => cardOf(entry));
   });
-  return entries.map((entry) => cardOf(entry));
 }
 
 const toNewNote = ({ daysAgo, ...item }: Note, category: Category, today: IsoDate): NewNote => ({

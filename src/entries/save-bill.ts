@@ -90,7 +90,7 @@ export async function saveSameFile(tx: Tx, who: Who, source: BillSource): Promis
   if (!first) return null;
   const [values] = await tx.select().from(transactions).where(eq(transactions.id, first));
   // Undefined leaves these to the database, as for any new entry.
-  return insert(tx, who, source, { ...values, id: undefined, createdAt: undefined, updatedAt: undefined });
+  return insert(tx, who, source, { ...values, id: undefined, createdAt: undefined, updatedAt: undefined, reminded: undefined });
 }
 
 /** What an attempt before this one made of the message. */

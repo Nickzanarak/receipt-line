@@ -20,6 +20,7 @@ export type Changeable = Pick<
   | "total"
   | "currency"
   | "paid"
+  | "dueDate"
   | "doubts"
 >;
 
@@ -37,6 +38,7 @@ export type Change = Partial<
     | "description"
     | "docNumber"
     | "paid"
+    | "dueDate"
     | (typeof OTHER_AMOUNTS)[number]
   > & {
     total: number;

@@ -15,7 +15,7 @@ const MUTED = "#555553";
 const BLUE = "#1F3FA8";
 const RED = "#B80F18";
 /** The sheets of a bill book, as in the picture of the menu. */
-const SHEETS: Partial<Record<Mood, string>> = { hello: "#FFDF6B", send: "#FFDF6B", sum: "#FFB9C8", carry: "#B9D6F8" };
+const SHEETS: Partial<Record<Mood, string>> = { hello: "#FFDF6B", send: "#FFDF6B", sum: "#FFB9C8", carry: "#B9D6F8", check: "#FFDF6B" };
 /** Of the pictures in public/clip. Phones keep those they have until this changes. */
 const VERSION = 1;
 const NOT_PAID = {
@@ -71,7 +71,7 @@ function moodOf({ deleted, doubts, total }: EntryView): Mood {
 type Card = Extract<Answer, { kind: "card" }>;
 
 function previewOf({ title, entry }: Card): string {
-  const parts = [title, entry.total !== null && `฿${formatBaht(entry.total)}`, entry.vendorName];
+  const parts = [title, entry.total !== null && `฿${formatBaht(entry.total)}`, entry.vendorName ?? entry.description];
   return parts.filter(Boolean).join(" ");
 }
 
@@ -84,6 +84,7 @@ function entryLines({ title, entry }: Card, webLink: WebLink): Component[] {
     row("หมวด", entry.category),
     row("VAT", entry.vat === null ? null : `฿${formatBaht(entry.vat)}`),
     row("เลขที่", entry.docNumber),
+    row("ครบกำหนด", entry.paid || !entry.dueDate ? null : formatThaiDate(entry.dueDate)),
     row("สถานะ", entry.paid ? null : NOT_PAID[entry.direction]),
   ].filter((line) => line !== null);
   // Beside the character there is room for a million, but not in large digits.

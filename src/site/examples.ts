@@ -17,6 +17,12 @@ export const CHANGES: { type: string; means: string; field: string }[] = [
   { type: "หมวด ค่าเช่า", means: "ย้ายไปหมวดอื่น", field: "category" },
 ];
 
+export const WHENS: { type: string; means: string; kind: "due" | "monthly" }[] = [
+  { type: "ค่าของ 2400 ครบกำหนด 15/1", means: "จดว่ายังไม่จ่าย แล้วเตือนก่อนถึงวัน 1 วัน", kind: "due" },
+  { type: "ค่าเช่า 8000 ทุกวันที่ 5", means: "จดให้ทุกเดือน พอจ่ายแล้วกด จ่ายแล้ว", kind: "monthly" },
+  { type: "เงินเดือน 15000 ทุกสิ้นเดือน", means: "วันสุดท้ายของทุกเดือน", kind: "monthly" },
+];
+
 export const MENU_WORDS: { type: string; means: string }[] = [
   { type: "สรุป", means: "เงินเข้า เงินออก และคงเหลือของเดือนนี้" },
   { type: "สรุปเดือนที่แล้ว", means: "ยอดของเดือนก่อน" },
@@ -40,6 +46,7 @@ const entry = (id: string, values: Partial<EntryView>): EntryView => ({
   currency: "THB",
   originalTotalText: null,
   paid: true,
+  dueDate: null,
   doubts: [],
   category: "อื่นๆ",
   deleted: false,

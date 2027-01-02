@@ -195,6 +195,9 @@ test("the app can call what it needs, but not the helpers behind them", async ()
     "delete_business",
     "is_waiting",
     "join_waiting_list",
+    // So do these, see remind.test.ts.
+    "monthly_entries_due",
+    "reminders_due",
     "sign_up",
   ]);
 });

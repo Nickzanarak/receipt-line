@@ -144,9 +144,15 @@ export const businesses = pgTable(
     status: accountStatus().notNull().default("active"),
     /** Its owner has closed the account. After this moment our timer deletes all of it. */
     deleteAfter: moment(),
+    /** Whether we may write first: about what has to be paid, and after the end of a month. */
+    remindDue: boolean().notNull().default(true),
+    monthSummary: boolean().notNull().default(true),
+    /** The last month they were told about, "2026-12". */
+    summarizedMonth: text(),
     createdAt: createdAt(),
   },
   (t) => [
+    check("businesses_summarized_month", sql`${t.summarizedMonth} ~ '^[0-9]{4}-[0-9]{2}$'`),
     check("businesses_tax_id_digits", sql`${t.taxId} ~ '^[0-9]{13}$'`),
     check("businesses_quota_not_negative", sql`${t.monthlyQuota} >= 0`),
     only("businesses_mine", isMine(t.id)),
@@ -270,6 +276,10 @@ export const transactions = pgTable(
     slipRef: text(),
     hasTaxInvoice: boolean().notNull().default(false),
     paid: boolean().notNull().default(true),
+    /** Until when it has to be paid. Stays when it is. */
+    dueDate: date({ mode: "string" }),
+    /** What they were told about that: 1 before the day, 2 when it was over. */
+    reminded: smallint().notNull().default(0),
     doubts: jsonb().$type<Doubt[]>().notNull().default([]),
     fileId: uuid(),
     sourceChannel: channel().notNull(),
@@ -309,12 +319,51 @@ export const transactions = pgTable(
     index("transactions_slip_ref_idx")
       .on(t.businessId, t.slipRef)
       .where(sql`${t.slipRef} is not null`),
+    index("transactions_due_idx")
+      .on(t.businessId, t.dueDate)
+      .where(sql`not ${t.paid} and ${t.dueDate} is not null and ${t.deletedAt} is null`),
     index("transactions_deleted_at_idx")
       .on(t.deletedAt)
       .where(sql`${t.deletedAt} is not null`),
     only("transactions_mine", isMine(t.businessId)),
     notSuspended("transactions_not_suspended", t.businessId),
     byOneOfUs("transactions_by_one_of_us", t.createdBy, t.businessId),
+  ],
+);
+
+/** What has to be paid, or comes in, every month. Our timer makes an entry of it a few days before. */
+export const monthlyEntries = pgTable(
+  "monthly_entries",
+  {
+    id: id(),
+    businessId: businessId().notNull(),
+    direction: direction().notNull(),
+    description: text().notNull(),
+    categoryId: uuid().notNull(),
+    total: satang().notNull(),
+    /** In a shorter month it is the last day. */
+    day: smallint().notNull(),
+    /** The next one that is not an entry yet. */
+    nextDate: date({ mode: "string" }).notNull(),
+    paused: boolean().notNull().default(false),
+    /** The chat message, or the ID a web form was opened with. */
+    sourceMessageId: text().notNull(),
+    createdBy: uuid().references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("monthly_entries_source_unique").on(t.businessId, t.sourceMessageId),
+    foreignKey({
+      name: "monthly_entries_category_fk",
+      columns: [t.businessId, t.direction, t.categoryId],
+      foreignColumns: [categories.businessId, categories.direction, categories.id],
+    }),
+    check("monthly_entries_total_positive", sql`${t.total} > 0`),
+    check("monthly_entries_day_range", sql`${t.day} between 1 and 31`),
+    index("monthly_entries_next_idx").on(t.nextDate).where(sql`not ${t.paused}`),
+    only("monthly_entries_mine", isMine(t.businessId)),
+    notSuspended("monthly_entries_not_suspended", t.businessId),
+    byOneOfUs("monthly_entries_by_one_of_us", t.createdBy, t.businessId),
   ],
 );
 
